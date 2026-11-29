@@ -73,10 +73,17 @@ jobs:
               export PATH="$HOME/bin:$PATH"
             fi
             rustc -vV
-            triple="x86_64-unknown-${{ matrix.os }}"
-            cargo build --locked --release -p muninn --ignore-rust-version
-            ./target/release/mnnn --version
-            bash scripts/dist.sh "$triple" target/release/mnnn
+            build='cargo build --locked --release -p muninn --ignore-rust-version &&
+              ./target/release/mnnn --version &&
+              bash scripts/dist.sh x86_64-unknown-${{ matrix.os }} target/release/mnnn'
+            if [ "$(uname -s)" = OpenBSD ]; then
+              # The default login class caps a process's data size (1.5 GB), too small for
+              # rustc on polars-core ("LLVM ERROR: out of memory"); root may lift it.
+              sudo env PATH="$PATH" CARGO_INCREMENTAL=0 sh -c "ulimit -d unlimited && $build"
+              sudo chown -R "$(id -u):$(id -g)" target dist
+            else
+              sh -c "$build"
+            fi
             ls -l dist
       - uses: actions/upload-artifact@v4
         with:

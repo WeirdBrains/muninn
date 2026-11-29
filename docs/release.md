@@ -19,8 +19,8 @@ releases are made.
    `dist/` directory. GitHub release assets are immutable once published, so collect
    the TUI/CLI and Flutter files *before* `gh release create`. Do not use
    `.github/workflows/release.yml` as the sole publisher: that workflow still only
-   builds the TUI/CLI Linux and Windows files and would lock a release without the
-   Flutter assets.
+   builds the TUI/CLI files (Linux, macOS, Windows, FreeBSD, OpenBSD) and would lock a
+   release without the Flutter assets.
 
    Unsigned or test-signed packages must stay clearly marked (filenames stay as
    `flutter-dist` produces them; the notes below, the Homebrew muninn-app cask
@@ -43,6 +43,7 @@ releases are made.
 | a Mac | TUI: `COPYFILE_DISABLE=1`, `scripts/dist.sh` (which runs `xattr -cr` on the staged files before `tar`) for `aarch64-apple-darwin` (macOS is Apple Silicon only: no Intel or universal builds) |
 | Windows host with Inno Setup, from the Linux build host | TUI: `scripts/windows-setup.sh`: `muninn-<ver>-{x86_64,aarch64}-windows-setup.exe` from the zips (`packaging/windows/`) |
 | a Mac | TUI: `scripts/macos-app.sh`, after the aarch64 darwin tarball: Apple Silicon `Muninn.app` in `muninn-<ver>-macos.dmg` |
+| GitHub Actions BSD VMs (`.github/workflows/bsd.yml`) | TUI: `muninn-<ver>-x86_64-unknown-{freebsd,openbsd}.tar.gz`. The BSDs can't be cross-built from Linux (aws-lc-sys needs a BSD sysroot), so build them from the tag in CI: `gh workflow run bsd.yml --ref main -f ref=vX.Y.Z`, then `gh run download <run> -p 'dist-x86_64-unknown-*bsd' -D dist` (or, for a draft that already exists, `-f release_tag=vX.Y.Z` uploads them with an updated `SHA256SUMS`). FreeBSD 14.2 uses rustup's stable; OpenBSD 8.0 uses its packaged rust with `--ignore-rust-version`. x86_64 only. |
 | Linux build host (Arch, makepkg) | TUI: `packaging/arch/muninn-bin` built from the local tarballs, `x86_64` and (with `CARCH=aarch64`) `aarch64` |
 | Linux build host | Flutter Linux: `scripts/flutter-dist.sh` → `muninn-app-<ver>-{x86_64,aarch64}-unknown-linux-gnu.tar.gz`, `muninn-app_<ver>-1_{amd64,arm64}.deb`, `muninn-app-<ver>-1.{x86_64,aarch64}.rpm`. Then makepkg `packaging/arch/muninn-app-bin` from the filled recipe (or the tarballs) for `muninn-app-bin-<ver>-1-{x86_64,aarch64}.pkg.tar.zst` |
 | a Mac | Flutter macOS: `scripts/flutter-dist.sh` → `muninn-app-<ver>-aarch64-apple-darwin.dmg` (not notarized) |
