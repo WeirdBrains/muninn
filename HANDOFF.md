@@ -2,10 +2,32 @@
 
 Running notes for whoever picks up Muninn next. Dated entries, newest first.
 
+## 2026-11-28: current Weirdnet crates, macOS Apple Silicon only
+
+- Branch `pins-apple-silicon`, merged into main with `--no-ff`.
+- Weirdnet crates at their current releases: weirdnet-themes 0.2.0, weirdnet-tls 0.3.0,
+  weirdnet-net 0.8.3, weirdnet-storage 0.1.2, weirdnet-keys 0.1.2, weirdnet-rules 0.1.1,
+  weirdnet-access 0.1.2, weirdnet-code-spaces 0.1.2, weirdnet-render 0.1.1 and
+  weirdnet-pipelines 0.1.1. weirdnet-themes 0.2 only probes the terminal and the OS for the
+  `system` theme mode when asked, so `theme::resolve_variant` asks for both
+  (`Probe::ALL`, with the `terminal-background` feature): no behaviour change.
+- weirdnet-themes 0.2 adds the Bragi palette, so About credits it (Weird Brains).
+- macOS is Apple Silicon only ([AGENTS.md](https://github.com/WeirdBrains/weirdnet-agents/blob/main/AGENTS.md),
+  2026-11-27): the release workflow has no `x86_64-apple-darwin` job, `Muninn.app`
+  (`scripts/macos-app.sh`) is arm64, the Flutter app builds with `ARCHS = arm64` and its dmg
+  is `muninn-app-<ver>-aarch64-apple-darwin.dmg`, the Homebrew formula and casks depend on
+  arm64, and `release.toml` lists `aarch64` only. Vendored weirdnet-project-helpers 0.4.2
+  (`validate` passes).
+- Checks: `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`,
+  `cargo build --locked`, `cargo test --locked`, `scripts/test-fill-sums.sh`,
+  `python3 scripts/weirdnet_release.py validate`, and CI on the branch. Not tested: the
+  macOS builds themselves (no Mac here); `scripts/flutter-dist.sh` now refuses a macOS
+  build that still holds x86_64.
+
 ## 2026-11-22: public content clean-up
 
-- Branch `public-content-cleanup`, merged into main with `--no-ff`. No release or tag:
-  that waits for m3talsmith's OK.
+- Branch `public-content-cleanup`, merged into main with `--no-ff`. Released with the next
+  version under the just-release rule (see the 2026-11-28 entry).
 - Applies the public content rules (Weird Brains LLC, m3talsmith, no host names, home
   paths or addresses, weirdbrains.com links) across code comments, tests, docs, the
   site, the plans and both historical folders.
