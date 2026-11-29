@@ -2,6 +2,17 @@
 
 Running notes for whoever picks up Muninn next. Dated entries, newest first.
 
+## 2026-11-29: v2.29.0 tagged; signing and the local builds are left
+
+- `scripts/weirdnet_release.py cut --minor` made [`40c7ace6`](https://github.com/WeirdBrains/muninn/commit/40c7ace6) `release: v2.29.0` and pushed tag `v2.29.0` with it (its checks passed: man, packaging, fmt, clippy, tests). muninn-plugin 1.3.0 is unchanged, so no crate was published.
+- The [Release workflow](https://github.com/WeirdBrains/muninn/actions/workflows/release.yml) builds the draft release's TUI Linux and Windows files, the Arch `muninn-bin` package and the Windows setup. The release stays a draft.
+- Left, in order (docs/release.md):
+  1. Sign the Arch packages on the signing host with its gpg key (the key never leaves that host) and attach the `.sig` files.
+  2. Build the local assets: Flutter desktop (Linux, Windows zip/setup/msix), the macOS dmg files and the aarch64 tarball on Apple Silicon, and Android (APK, AAB).
+  3. `python3 scripts/weirdnet_release.py assets 2.29.0` until every file is there, then publish the draft (`gh release edit v2.29.0 --draft=false`).
+  4. `scripts/fill-sums.py 2.29.0 <dist>`, then Homebrew, winget and `python3 scripts/weirdnet_release.py taur 2.29.0 --dry-run`, then without `--dry-run`.
+- `release.toml` lists no FreeBSD or OpenBSD platform (helpers 0.4.2 `validate` warns about it); that's m3talsmith's call.
+
 ## 2026-11-28: current Weirdnet crates, macOS Apple Silicon only
 
 - Branch `pins-apple-silicon`, merged into main with `--no-ff`.
