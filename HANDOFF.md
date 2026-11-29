@@ -2,6 +2,26 @@
 
 Running notes for whoever picks up Muninn next. Dated entries, newest first.
 
+## 2026-11-29: FreeBSD and OpenBSD builds, Nix flake
+
+- Branch `bsd-builds`, merged into main with `--no-ff`.
+- `.github/workflows/bsd.yml` builds the TUI/CLI in BSD VMs (cross-platform-actions; the BSDs
+  can't be cross-built because aws-lc-sys needs a BSD sysroot) and packs
+  `muninn-<ver>-x86_64-unknown-{freebsd,openbsd}.tar.gz` with `scripts/dist.sh`. FreeBSD 14.2
+  uses rustup's stable; OpenBSD 8.0 uses its packaged rust (1.98, below `rust-version`, so
+  `--ignore-rust-version`) and builds as root with `ulimit -d unlimited` (the default login
+  class's data size cap makes rustc run out of memory on polars-core). `gmake` builds the
+  vendored OpenSSL. Each takes about 20-40 minutes.
+- `release.yml` calls it for every tag; `release.toml` lists `freebsd` and `openbsd` (x86_64
+  `tar.gz`, `github`). Left for later: FreeBSD `pkg`, the arm64 BSDs, GhostBSD and DragonFly BSD.
+- For a draft cut before bsd.yml existed, `gh workflow run bsd.yml --ref main -f ref=vX.Y.Z
+  -f release_tag=vX.Y.Z` builds the tag and uploads the tarballs and an updated `SHA256SUMS`.
+- Nix (AGENTS.md, 2026-11-29): `flake.nix` with `packaging/nix/package.nix` (the prebuilt
+  release tarball for x86_64/aarch64 Linux and aarch64 macOS, `mnnn` plus man pages) and
+  `packaging/nix/release.json`, pinned to v2.28.0 (the latest published release). Update
+  release.json with each release once its tarballs are published; the Nix workflow builds it.
+  `release.toml` lists `nix` for Linux only: helpers 0.4.2 has no macOS `nix` format yet.
+
 ## 2026-11-29: v2.29.0 tagged; signing and the local builds are left
 
 - `scripts/weirdnet_release.py cut --minor` made [`40c7ace6`](https://github.com/WeirdBrains/muninn/commit/40c7ace6) `release: v2.29.0` and pushed tag `v2.29.0` with it (its checks passed: man, packaging, fmt, clippy, tests). muninn-plugin 1.3.0 is unchanged, so no crate was published.
@@ -11,7 +31,6 @@ Running notes for whoever picks up Muninn next. Dated entries, newest first.
   2. Build the local assets: Flutter desktop (Linux, Windows zip/setup/msix), the macOS dmg files and the aarch64 tarball on Apple Silicon, and Android (APK, AAB).
   3. `python3 scripts/weirdnet_release.py assets 2.29.0` until every file is there, then publish the draft (`gh release edit v2.29.0 --draft=false`).
   4. `scripts/fill-sums.py 2.29.0 <dist>`, then Homebrew, winget and `python3 scripts/weirdnet_release.py taur 2.29.0 --dry-run`, then without `--dry-run`.
-- `release.toml` lists no FreeBSD or OpenBSD platform (helpers 0.4.2 `validate` warns about it); that's m3talsmith's call.
 
 ## 2026-11-28: current Weirdnet crates, macOS Apple Silicon only
 
