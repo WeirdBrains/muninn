@@ -22,4 +22,4 @@ jobs:
           nix flake check
           nix build .#muninn
           ./result/bin/mnnn --version
-          test -f result/share/man/man1/mnnn.1
+          test -f result/share/man/man1/mnnn.1.gz   # the fixup phase gzips man pages
