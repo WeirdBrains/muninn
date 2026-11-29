@@ -59,15 +59,15 @@ jobs:
           shell: sh
           run: |
             set -eux
-            # The VM's disk is small: no debug info or incremental files.
+            # The VM's disk is small: no incremental files. gmake builds the vendored OpenSSL (openssl-src).
             export CARGO_INCREMENTAL=0
             if [ "$(uname -s)" = FreeBSD ]; then
-              sudo pkg install -y ca_root_nss curl git cmake pkgconf python3 perl5 bash
+              sudo pkg install -y ca_root_nss curl git cmake gmake pkgconf python3 perl5 bash
               # The pkg `rust` lags the workspace's rust-version, so use rustup's stable.
               curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
               . "$HOME/.cargo/env"
             else
-              sudo pkg_add -I rust cmake git bash gtar-- python3
+              sudo pkg_add -I rust cmake gmake git bash gtar-- python3
               # scripts/dist.sh writes root-owned tarballs with GNU tar's flags.
               mkdir -p "$HOME/bin" && ln -sf "$(command -v gtar)" "$HOME/bin/tar"
               export PATH="$HOME/bin:$PATH"

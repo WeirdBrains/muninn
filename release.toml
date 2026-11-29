@@ -116,6 +116,22 @@ assets = ["muninn-{version}-x86_64-pc-windows-gnullvm.zip", "muninn-{version}-aa
           "muninn-app-{version}-x86_64.msix"]
 
 [[platforms]]
+os = "freebsd"
+arch = ["x86_64"]
+arch_note = "no arm64 VM job yet; the x86_64 TUI/CLI tarball is built in a FreeBSD 14.2 VM (bsd.yml), no pkg yet"
+formats = ["tar.gz"]
+channels = ["github"]
+assets = ["muninn-{version}-x86_64-unknown-freebsd.tar.gz"]
+
+[[platforms]]
+os = "openbsd"
+arch = ["x86_64"]
+arch_note = "no arm64 VM job yet; the x86_64 TUI/CLI tarball is built in an OpenBSD 8.0 VM with its packaged rust (bsd.yml), no package"
+formats = ["tar.gz"]
+channels = ["github"]
+assets = ["muninn-{version}-x86_64-unknown-openbsd.tar.gz"]
+
+[[platforms]]
 os = "android"
 arch = ["aarch64"]
 arch_note = "unsigned release APK/AAB for sideload and GitHub, not a Play or F-Droid upload; x86_64 emulator APKs are not attached"
