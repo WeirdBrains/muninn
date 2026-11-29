@@ -225,7 +225,8 @@ fn fill_sums_skips_missing_dmg_and_setup_exes_but_not_tarballs() {
 
     let inst =
         std::fs::read_to_string(out.join(format!("winget/manifests/w/WeirdBrains/muninn/tui/{ver}/WeirdBrains.muninn.tui.installer.yaml"))).unwrap();
-    assert!(inst.contains(&format!("{:064X}", 6)) && inst.contains(&format!("{:064X}", 7)), "{inst}");
+    // the setups are names[4] and names[5] (sums count from 1)
+    assert!(inst.contains(&format!("{:064X}", 5)) && inst.contains(&format!("{:064X}", 6)), "{inst}");
     // a missing tarball still fails, naming it
     sums(&names[1..]);
     let o = run();
