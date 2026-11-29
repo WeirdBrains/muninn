@@ -4,7 +4,8 @@
 # job. x86_64 only. FreeBSD uses rustup's stable; OpenBSD has no rustup, so it uses the base
 # packages' rust.
 #
-# Runs by hand (`gh workflow run bsd.yml --ref <branch>`), on pull requests that touch it, and from
+# Runs by hand (`gh workflow run bsd.yml --ref <branch>`), on pushes and pull requests that touch it
+# or scripts/dist.sh, and from
 # release.yml for a tag. With `release_tag` it uploads the tarballs (and an updated SHA256SUMS) to
 # that existing draft release, e.g. to add BSD builds to a draft cut before this workflow existed:
 #   gh workflow run bsd.yml --ref main -f ref=v2.29.0 -f release_tag=v2.29.0
@@ -26,6 +27,8 @@ on:
       ref:
         required: true
         type: string
+  push:
+    paths: ['.github/workflows/bsd.yml', 'scripts/dist.sh']
   pull_request:
     paths: ['.github/workflows/bsd.yml', 'scripts/dist.sh']
 
