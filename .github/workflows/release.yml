@@ -2,7 +2,7 @@
 # Also runnable by hand for an existing tag: gh workflow run release.yml --ref main -f tag=vX.Y.Z
 # See docs/release.md.
 name: Release
-# This workflow builds the TUI/CLI Linux and Windows assets only. Flutter
+# This workflow builds the TUI/CLI Linux, macOS, Windows, FreeBSD and OpenBSD assets only. Flutter
 # desktop (Linux/macOS/Windows), Android APK/AAB and the muninn-app-bin
 # Arch package are built on local machines (docs/release.md) and must be
 # in dist/ before the GitHub release is published — assets are immutable.
@@ -181,8 +181,15 @@ jobs:
           path: out/*.pkg.tar.zst
           if-no-files-found: error
 
+  # FreeBSD and OpenBSD tarballs, built in BSD VMs (bsd.yml); artifacts dist-x86_64-unknown-*bsd.
+  bsd:
+    needs: version
+    uses: ./.github/workflows/bsd.yml
+    with:
+      ref: ${{ inputs.tag || github.ref }}
+
   release:
-    needs: [unix, windows-installer, arch]
+    needs: [unix, windows-installer, arch, bsd]
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v5

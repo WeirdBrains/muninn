@@ -1,0 +1,121 @@
+# FreeBSD and OpenBSD: the TUI/CLI (`mnnn`) built in a BSD VM and packaged as
+# muninn-<ver>-x86_64-unknown-{freebsd,openbsd}.tar.gz with scripts/dist.sh. The BSDs can't be
+# cross-built from Linux (aws-lc-sys needs a BSD sysroot), hence the VMs, as in Ymir's FreeBSD
+# job. x86_64 only. FreeBSD uses rustup's stable; OpenBSD has no rustup, so it uses the base
+# packages' rust.
+#
+# Runs by hand (`gh workflow run bsd.yml --ref <branch>`), on pushes and pull requests that touch it
+# or scripts/dist.sh, and from
+# release.yml for a tag. With `release_tag` it uploads the tarballs (and an updated SHA256SUMS) to
+# that existing draft release, e.g. to add BSD builds to a draft cut before this workflow existed:
+#   gh workflow run bsd.yml --ref main -f ref=v2.29.0 -f release_tag=v2.29.0
+name: BSD
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit to build (default: the workflow's ref)"
+        required: false
+        type: string
+      release_tag:
+        description: "Upload the tarballs to this existing draft release (empty: don't)"
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
+  push:
+    paths: ['.github/workflows/bsd.yml', 'scripts/dist.sh']
+  pull_request:
+    paths: ['.github/workflows/bsd.yml', 'scripts/dist.sh']
+
+permissions:
+  contents: write
+
+jobs:
+  bsd:
+    name: ${{ matrix.os }} (x86_64-unknown-${{ matrix.os }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: freebsd, version: '14.2' }
+          - { os: openbsd, version: '8.0' }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+      - uses: cross-platform-actions/action@v1.8.0
+        with:
+          operating_system: ${{ matrix.os }}
+          version: ${{ matrix.version }}
+          memory: 12G
+          cpu_count: 4
+          shell: sh
+          run: |
+            set -eux
+            # The VM's disk is small: no incremental files. gmake builds the vendored OpenSSL (openssl-src).
+            export CARGO_INCREMENTAL=0
+            if [ "$(uname -s)" = FreeBSD ]; then
+              sudo pkg install -y ca_root_nss curl git cmake gmake pkgconf python3 perl5 bash
+              # The pkg `rust` lags the workspace's rust-version, so use rustup's stable.
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+              . "$HOME/.cargo/env"
+            else
+              sudo pkg_add -I rust cmake gmake git bash gtar-- python3
+              # scripts/dist.sh writes root-owned tarballs with GNU tar's flags.
+              mkdir -p "$HOME/bin" && ln -sf "$(command -v gtar)" "$HOME/bin/tar"
+              export PATH="$HOME/bin:$PATH"
+            fi
+            rustc -vV
+            build='cargo build --locked --release -p muninn --ignore-rust-version &&
+              ./target/release/mnnn --version &&
+              bash scripts/dist.sh x86_64-unknown-${{ matrix.os }} target/release/mnnn'
+            if [ "$(uname -s)" = OpenBSD ]; then
+              # The default login class caps a process's data size (1.5 GB), too small for
+              # rustc on polars-core ("LLVM ERROR: out of memory"); root may lift it.
+              sudo env PATH="$PATH" CARGO_INCREMENTAL=0 sh -c "ulimit -d unlimited && $build"
+              sudo chown -R "$(id -u):$(id -g)" target dist
+            else
+              sh -c "$build"
+            fi
+            ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-x86_64-unknown-${{ matrix.os }}
+          path: dist/muninn-*-x86_64-unknown-${{ matrix.os }}.tar.gz
+          if-no-files-found: error
+
+  upload:
+    # Only for a hand run with release_tag: add the tarballs to that draft, with their sums.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' }}
+    needs: bsd
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: dist-x86_64-unknown-*bsd
+          path: dist
+          merge-multiple: true
+      - name: Upload to the draft release
+        run: |
+          set -eu
+          draft="$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)"
+          if [ "$draft" != true ]; then echo "::error::$TAG is not a draft (published assets are immutable)"; exit 1; fi
+          cd dist
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS
+          for f in muninn-*-x86_64-unknown-*bsd.tar.gz; do
+            grep -v "  $f\$" SHA256SUMS > SHA256SUMS.new || true
+            mv SHA256SUMS.new SHA256SUMS
+            sha256sum -- "$f" >> SHA256SUMS
+          done
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber muninn-*-x86_64-unknown-*bsd.tar.gz SHA256SUMS
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name'

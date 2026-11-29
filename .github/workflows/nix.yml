@@ -1,0 +1,25 @@
+# The Nix flake: the package (the release in packaging/nix/release.json) builds, is patched and starts.
+name: Nix
+on:
+  push:
+    paths: ['flake.nix', 'flake.lock', 'packaging/nix/**', '.github/workflows/nix.yml']
+  pull_request:
+    paths: ['flake.nix', 'flake.lock', 'packaging/nix/**', '.github/workflows/nix.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  nix:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v31
+      - run: |
+          nix flake check
+          nix build .#muninn
+          ./result/bin/mnnn --version
+          test -f result/share/man/man1/mnnn.1.gz   # the fixup phase gzips man pages

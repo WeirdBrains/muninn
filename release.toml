@@ -7,6 +7,7 @@ tag_message = "{tag}: {title}"
 next = [
   "build every asset in release.toml locally (docs/release.md); do not rely on .github/workflows/release.yml alone — it still only builds the TUI/CLI files",
   "python3 scripts/weirdnet_release.py assets {version}   # every platform file is on the release",
+  "packaging/nix/release.json: version, the Linux x86_64/aarch64 and macOS aarch64 tarball URLs and sha256 (after the release is published); the Nix workflow checks it",
   "python3 scripts/weirdnet_release.py taur {version} --dry-run, then without --dry-run (muninn-bin and muninn-app-bin via scripts/publish-taur.sh)",
 ]
 
@@ -84,8 +85,8 @@ command = "scripts/publish-taur.sh --package muninn-app-bin {version}"
 [[platforms]]
 os = "linux"
 arch = ["x86_64", "aarch64"]
-formats = ["tar.gz", "deb", "rpm", "pkg.tar.zst"]
-channels = ["github", "taur"]
+formats = ["tar.gz", "deb", "rpm", "pkg.tar.zst", "nix"]
+channels = ["github", "taur", "nix"]                # nix: flake.nix + packaging/nix/release.json (TUI/CLI)
 assets = ["muninn-{version}-x86_64-unknown-linux-gnu.tar.gz", "muninn-{version}-aarch64-unknown-linux-gnu.tar.gz",
           "muninn_{version}-1_amd64.deb", "muninn_{version}-1_arm64.deb", "muninn-{version}-1.x86_64.rpm",
           "muninn-{version}-1.aarch64.rpm", "muninn-bin-{version}-1-x86_64.pkg.tar.zst", "muninn-bin-{version}-1-aarch64.pkg.tar.zst",
@@ -98,6 +99,7 @@ os = "macos"
 arch = ["aarch64"]                # Apple Silicon only (AGENTS.md, 2026-11-27)
 formats = ["tar.gz", "dmg", "app", "brew-formula", "brew-cask"]
 channels = ["github", "homebrew"]
+# The flake also builds aarch64-darwin, but helpers 0.4.2 has no macOS "nix" format/channel yet.
 assets = ["muninn-{version}-aarch64-apple-darwin.tar.gz", "muninn-{version}-macos.dmg",
           "muninn-app-{version}-aarch64-apple-darwin.dmg"]
 # muninn-app dmg is not notarized (see the Homebrew cask caveats and docs/release.md).
@@ -114,6 +116,22 @@ assets = ["muninn-{version}-x86_64-pc-windows-gnullvm.zip", "muninn-{version}-aa
           "muninn-{version}-x86_64-windows-setup.exe", "muninn-{version}-aarch64-windows-setup.exe",
           "muninn-app-{version}-x86_64-pc-windows-msvc.zip", "muninn-app-{version}-x86_64-windows-setup.exe",
           "muninn-app-{version}-x86_64.msix"]
+
+[[platforms]]
+os = "freebsd"
+arch = ["x86_64"]
+arch_note = "no arm64 VM job yet; the x86_64 TUI/CLI tarball is built in a FreeBSD 14.2 VM (bsd.yml), no pkg yet"
+formats = ["tar.gz"]
+channels = ["github"]
+assets = ["muninn-{version}-x86_64-unknown-freebsd.tar.gz"]
+
+[[platforms]]
+os = "openbsd"
+arch = ["x86_64"]
+arch_note = "no arm64 VM job yet; the x86_64 TUI/CLI tarball is built in an OpenBSD 8.0 VM with its packaged rust (bsd.yml), no package"
+formats = ["tar.gz"]
+channels = ["github"]
+assets = ["muninn-{version}-x86_64-unknown-openbsd.tar.gz"]
 
 [[platforms]]
 os = "android"
