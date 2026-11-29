@@ -8944,9 +8944,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-access"
-version = "0.1.1"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df40da8a4c26faaabd9375bb4a6603de612df34cd3e3cf42d992e62eeefb1006"
+checksum = "225cace25e96e9983890a0cc1551f7beb7652f5acfc8199afae63988c362dfd3"
 dependencies = [
  "serde",
  "thiserror 2.0.21",
@@ -8954,9 +8954,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-code-spaces"
-version = "0.1.0"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c255272c16aff5d77b3b032fb846f0c612e228b6fa52418f5b2e6a5f38d2bb8e"
+checksum = "5ca405e0e336ec53d5a88e8318bfbc698505dc4ee59b253706df412667d05bbd"
 dependencies = [
  "anyhow",
  "anyhow-tracing",
@@ -8984,9 +8984,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-keys"
-version = "0.1.0"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f1b44f05a7a1fd01e6d7afd61bf4c8b124a0b31292fc43aac43027bab706bb7e"
+checksum = "1ce2e882d131c4f718da06de5f796e77cb5aa86eff2ee8c29d21e0dc239131db"
 dependencies = [
  "age",
  "argon2",
@@ -9012,9 +9012,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-net"
-version = "0.8.0"
+version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "df77cf3385bdf7eebef2770a3f3a46c660d83a6be73feac04a61a88a16f471cf"
+checksum = "8f35282781ea979ba5588ddd283566198b08beb9a124cde84aebdb549efcbf05"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -9023,7 +9023,9 @@ dependencies = [
  "futures",
  "hex",
  "hickory-resolver",
+ "jni-sys",
  "libp2p",
+ "ndk-context",
  "rustls-pki-types",
  "serde",
  "serde_json",
@@ -9039,9 +9041,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-pipelines"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0aa5878abc624d8e851fda650ae4776bde8e1b42cfcd9d6bb1e1992ffd05761"
+checksum = "304619359a67ce1a7f4afcc7186c5d68c659e1f8bd1eee4069755d42be1a1821"
 dependencies = [
  "serde",
  "serde_json",
@@ -9050,9 +9052,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-render"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f0a70851ce2328bad1d89e04da341a6e03134526abf1a77f43312969e6e8cd2c"
+checksum = "d60d0cb47a485661726c850fbf332e721da58ab1fa692c8ab664972ee1a645df"
 dependencies = [
  "font8x8",
  "png",
@@ -9062,9 +9064,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-rules"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11ddc00986aa04c4bc6026425af5c619d4aba01c3bb18595a1f7af204744e779"
+checksum = "998798622ddf9d6af16729d4325fb1a078a1f5a737755eeab3b0e8c3e01783e1"
 dependencies = [
  "chrono",
  "serde",
@@ -9074,9 +9076,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-storage"
-version = "0.1.0"
+version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e7f9c6b42abf074593b380012ebe23ddc6e82f7d5a9b6880ae3710620602fc2"
+checksum = "423a1a2580d9d2429c4b0eba4993f6303de7517da254721028d4676091afbd93"
 dependencies = [
  "base64 0.22.1",
  "hex",
@@ -9090,10 +9092,11 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-themes"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d7cfcc397c71d1b97036356ef6e0626b26a5ec7bde92c3dc8e6b08731aa6827"
+checksum = "fc817bfc1ecd26cd28dee406c6a40f0ffd1fa240a521dc2014243883ae69c0d8"
 dependencies = [
+ "dirs",
  "ratatui",
  "serde",
  "terminal-light",
@@ -9103,9 +9106,9 @@ dependencies = [
 
 [[package]]
 name = "weirdnet-tls"
-version = "0.2.0"
+version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2a67cfdd6dc3c43add6e60a4303478787282ce2d03d2b32e86e0af6801b38e2e"
+checksum = "718180497f488c63efcb1b7b3756d2e292068688b12592d5be37c8d0eae98fa1"
 dependencies = [
  "bytes",
  "http",

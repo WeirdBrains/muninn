@@ -3,10 +3,16 @@
 //! in `crate::paths`), `prefs::ThemeMode` converting into [`Mode`], and `crate::Error` results.
 pub use weirdnet_themes::{
     BUILTINS, ColorDepth, DEFAULT_THEME, MIN_CONTRAST, Meta, Mode, PlainDir, ROLES, THEME_FILE, Theme, ThemeDirs, ThemeError, ThemeFile, Variant,
-    VariantDef, active, builtin, contrast, contrast_warnings, detect, luminance, nearest_256, parse_hex, resolve_variant, to_color, to_hex,
+    VariantDef, active, builtin, contrast, contrast_warnings, detect, luminance, nearest_256, parse_hex, resolve_variant_with, to_color, to_hex,
 };
 
 use crate::error::Result;
+
+/// The active variant for a mode. `System` asks the terminal (OSC 11) and the OS, as Muninn
+/// always has; weirdnet-themes 0.2 only probes when asked (`resolve_variant_with`).
+pub fn resolve_variant(mode: impl Into<Mode>) -> Variant {
+    resolve_variant_with(mode, detect::Probe::ALL)
+}
 
 /// Write built-in themes to `themes/<name>/` when missing.
 pub fn materialize(paths: &(impl ThemeDirs + ?Sized)) -> Result<()> {
