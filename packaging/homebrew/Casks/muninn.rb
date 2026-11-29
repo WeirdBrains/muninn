@@ -1,4 +1,4 @@
-# Homebrew cask for Muninn.app (universal), from the release .dmg. Published in the tap
+# Homebrew cask for Muninn.app (Apple Silicon), from the release .dmg. Published in the tap
 # github.com/WeirdBrains/homebrew-tap as Casks/muninn.rb:
 #   brew install --cask weirdbrains/tap/muninn   (scripts/fill-sums.py fills in the sum)
 cask "muninn" do
@@ -10,6 +10,7 @@ cask "muninn" do
   desc "Data goes in, your magic transforms it"
   homepage "https://muninn.weirdbrains.com"
 
+  depends_on arch: :arm64
   conflicts_with cask: "muninn-app"
 
   app "Muninn.app"

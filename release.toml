@@ -1,6 +1,6 @@
 # Muninn release config for weirdnet-project-helpers (scripts/weirdnet_release.py).
 # Usage: python3 scripts/weirdnet_release.py [--patch|--version X.Y.Z] "Summary" "Bullet" "Fixed: bullet" ...
-helpers = "0.1.1"
+helpers = "0.4.2"
 project = "muninn"
 require_message = true
 tag_message = "{tag}: {title}"
@@ -95,11 +95,11 @@ assets = ["muninn-{version}-x86_64-unknown-linux-gnu.tar.gz", "muninn-{version}-
 
 [[platforms]]
 os = "macos"
-arch = ["x86_64", "aarch64"]
+arch = ["aarch64"]                # Apple Silicon only (AGENTS.md, 2026-11-27)
 formats = ["tar.gz", "dmg", "app", "brew-formula", "brew-cask"]
 channels = ["github", "homebrew"]
-assets = ["muninn-{version}-x86_64-apple-darwin.tar.gz", "muninn-{version}-aarch64-apple-darwin.tar.gz", "muninn-{version}-macos.dmg",
-          "muninn-app-{version}-universal-apple-darwin.dmg"]
+assets = ["muninn-{version}-aarch64-apple-darwin.tar.gz", "muninn-{version}-macos.dmg",
+          "muninn-app-{version}-aarch64-apple-darwin.dmg"]
 # muninn-app dmg is not notarized (see the Homebrew cask caveats and docs/release.md).
 
 [[platforms]]

@@ -247,8 +247,7 @@ package_macos() {
   local triple products app_bundle name dmg
   case "$arch" in
     arm64|aarch64) triple=aarch64-apple-darwin ;;
-    x86_64) triple=x86_64-apple-darwin ;;
-    *) echo "unsupported arch: $arch" >&2; exit 1 ;;
+    *) echo "unsupported macOS arch: $arch (Apple Silicon only)" >&2; exit 1 ;;
   esac
   if [[ ${SKIP_BUILD:-} != 1 ]]; then
     flutter config --enable-macos-desktop --enable-swift-package-manager >/dev/null
@@ -264,11 +263,13 @@ package_macos() {
   fi
   [[ -d $app_bundle ]] || { echo "missing release .app under $products (run flutter build macos --release)" >&2; exit 1; }
 
-  # flutter build macos --release produces a universal (arm64 + x86_64) .app.
+  # macOS is Apple Silicon only: Release.xcconfig sets ARCHS = arm64. Refuse an Intel or
+  # universal build rather than ship it.
   if command -v lipo >/dev/null; then
     bins=$(find "$app_bundle/Contents/MacOS" -type f -perm +111 2>/dev/null | head -1 || true)
-    if [[ -n $bins ]] && lipo -info "$bins" 2>/dev/null | grep -q 'x86_64' && lipo -info "$bins" 2>/dev/null | grep -q 'arm64'; then
-      triple=universal-apple-darwin
+    if [[ -n $bins ]] && lipo -archs "$bins" 2>/dev/null | grep -q 'x86_64'; then
+      echo "$bins contains x86_64; macOS builds are Apple Silicon only (ARCHS = arm64)" >&2
+      exit 1
     fi
   fi
   name=muninn-app-$ver-$triple

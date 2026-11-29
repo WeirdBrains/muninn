@@ -16,7 +16,7 @@ pub const COPYRIGHT: &str = "Copyright (c) 2026 Weird Brains";
 /// Third-party credits shown in About (bundled fonts and theme palettes).
 pub const CREDITS: &[&str] = &[
     "Liberation Mono and Liberation Serif fonts for PDF exports: Copyright (c) 2012 Red Hat, Inc., digitized data (c) 2010 Google Corporation; SIL Open Font License 1.1",
-    "Theme palettes (MIT): Catppuccin (Catppuccin), Dracula (Zeno Rocha), Gruvbox (morhetz), Nord (Arctic Ice Studio), One (Atom), Solarized (Ethan Schoonover), Tokyo Night (enkia, folke)",
+    "Theme palettes (MIT): Bragi (Weird Brains), Catppuccin (Catppuccin), Dracula (Zeno Rocha), Gruvbox (morhetz), Nord (Arctic Ice Studio), One (Atom), Solarized (Ethan Schoonover), Tokyo Night (enkia, folke)",
 ];
 
 /// The About text as lines (TUI About box; the Flutter dialog lays out the same fields).

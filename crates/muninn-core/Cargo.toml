@@ -37,17 +37,17 @@ secrecy = "0.10"
 hex = "0.4"
 base64 = "0.22"
 ratatui = "0.30"
-weirdnet-themes = { version = "0.1.0", features = ["ratatui"] }
-weirdnet-storage = { version = "0.1.0" }
-weirdnet-keys = { version = "0.1.0" }
-weirdnet-rules = { version = "0.1.0" }
+weirdnet-themes = { version = "0.2.0", features = ["ratatui", "terminal-background"] }
+weirdnet-storage = { version = "0.1.2" }
+weirdnet-keys = { version = "0.1.2" }
+weirdnet-rules = { version = "0.1.1" }
 # Code spaces (math, Polars, Rust and Python through the vendored python-ast, native plugins).
 # Every weirdnet-* crate here is the published crates.io release (github.com/WeirdBrains/weirdnet-*).
-weirdnet-code-spaces = { version = "0.1.0", features = ["math", "polars", "python", "native-plugins"] }
-weirdnet-render = { version = "0.1.0" }
-weirdnet-pipelines = { version = "0.1.0" }
-weirdnet-net = { version = "0.8.0" }
-weirdnet-access = { version = "0.1.1" }
+weirdnet-code-spaces = { version = "0.1.2", features = ["math", "polars", "python", "native-plugins"] }
+weirdnet-render = { version = "0.1.1" }
+weirdnet-pipelines = { version = "0.1.1" }
+weirdnet-net = { version = "0.8.3" }
+weirdnet-access = { version = "0.1.2" }
 crossterm = "0.29"
 rpassword = "7"
 dirs = "6"
@@ -84,7 +84,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem", "x509-parser"] }
 time = "0.3"
 instant-acme = "0.8"
-weirdnet-tls = { version = "0.2.0", default-features = false, features = ["aws-lc-rs"] }
+weirdnet-tls = { version = "0.3.0", default-features = false, features = ["aws-lc-rs"] }
 prost = { version = "0.14", features = ["derive"] }
 x509-parser = "0.18"
 tonic = { version = "0.14", default-features = false, features = ["transport", "codegen", "router"] }

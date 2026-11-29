@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The shared WeirdBrains release script (weirdnet-project-helpers).
 
-    release.py [cut] [--major|--minor|--patch|--version X.Y.Z] [--dry-run] [--yes]
+    release.py [cut] [--major|--minor|--patch] [--pre alpha|beta|rc] [--version V] [--dry-run] [--yes]
                [--no-push] [--no-fetch] [--skip-checks] [--skip-hooks] [--skip-crates]
                [--expect-head SHA] [--date YYYY-MM-DD] [--section NAME]
                [--allow-empty-changelog] [MESSAGE ...]
@@ -11,13 +11,21 @@
     release.py taur-srcinfo [DIR]          write DIR/.SRCINFO from DIR/PKGBUILD
     release.py taur-check VERSION [DIR]    is the recipe ready for TAUR
     release.py assets VERSION              check the GitHub release has every [[platforms]] asset
+    release.py github VERSION [--dry-run] [--notes-file F]   create the GitHub release ([github] files)
+    release.py updates VERSION [--dist DIR] [--out DIR] [--signer PATH] [--upload] [--dry-run]
+                                           build and sign [updates] self-update bundles
     release.py version                     print this script's version
 
 `cut` (the default) follows the collective AGENTS.md order: preflight, bump every version
 file in release.toml, move the changelog, run hooks and checks, commit `release: vX.Y.Z`,
 annotated tag `vX.Y.Z`, one atomic push of main and that tag (never forced), then publish
 affected public crates to crates.io and print the project's next steps (TAUR and so on).
-MINOR is the default bump. Python 3.9+, standard library only (3.11+ reads release.toml with
+[[requires]] crates released in lockstep (e.g. an app's library) must already be on crates.io:
+checked before any edit, pinned in the manifest, and matched in Cargo.lock against the index.
+MINOR is the default bump. Pre-releases (since 0.3.0) are X.Y.Z-alpha.N, -beta.N or -rc.N:
+`--pre alpha` starts or continues one, a plain bump from a pre-release finishes it, and
+{pkgver} (0.2.0alpha8, for PKGBUILDs) and {debver} (0.2.0~alpha.8) map it for packages.
+Python 3.9+, standard library only (3.11+ reads release.toml with
 tomllib; older Pythons use a small built-in parser for the subset it needs). See README.md.
 """
 from __future__ import annotations
@@ -47,12 +55,13 @@ try:
 except ImportError:  # Python < 3.11 (e.g. Ubuntu 22.04 runners): mini_toml() below
     tomllib = None
 
-__version__ = "0.1.1"
+__version__ = "0.4.2"
 
 CONFIG = "release.toml"
 ORDER = ["Added", "Changed", "Deprecated", "Removed", "Fixed", "Security"]
-SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
-PLACEHOLDER = re.compile(r"\{(version|old|tag|old_tag|date|title|title_cell|build|project|work)\}")
+SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.([1-9]\d*))?$")
+PRE_STAGES = ("alpha", "beta", "rc")
+PLACEHOLDER = re.compile(r"\{(version|old|tag|old_tag|date|title|title_cell|build|project|work|pkgver|debver|prerelease|gh_prerelease)\}")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -67,21 +76,67 @@ def out(msg=""):
 # ---- versions ------------------------------------------------------------------------------
 
 def parse_version(v):
+    """A sortable key: (MAJOR, MINOR, PATCH, stage, N), where a release sorts after its
+    pre-releases (alpha < beta < rc < release)."""
     m = SEMVER.match(str(v).strip())
     if not m:
-        raise ReleaseError(f"version {v!r} is not MAJOR.MINOR.PATCH (no v prefix, prerelease or build)")
-    return tuple(int(x) for x in m.groups())
+        raise ReleaseError(f"version {v!r} is not MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-(alpha|beta|rc).N "
+                           "(no v prefix or build metadata)")
+    ma, mi, pa, stage, n = m.groups()
+    rank = PRE_STAGES.index(stage) if stage else len(PRE_STAGES)
+    return (int(ma), int(mi), int(pa), rank, int(n or 0))
 
 
-def bump(version, part):
-    ma, mi, pa = parse_version(version)
-    if part == "major":
-        return f"{ma + 1}.0.0"
-    if part == "minor":
-        return f"{ma}.{mi + 1}.0"
-    if part == "patch":
-        return f"{ma}.{mi}.{pa + 1}"
-    raise ReleaseError(f"unknown bump {part!r}")
+def is_prerelease(version):
+    return parse_version(version)[3] < len(PRE_STAGES)
+
+
+def bump(version, part, pre=None):
+    """The next version. A plain bump from a pre-release finishes it the way semver tools do
+    (1.2.0-rc.1 --minor is 1.2.0, 1.2.3-rc.1 --minor is 1.3.0). With pre (alpha|beta|rc):
+    without a part it continues the current pre-release (alpha.7 -> alpha.8, alpha -> beta.1)
+    or starts one on the next minor; with a part it starts one on that bump of X.Y.Z."""
+    ma, mi, pa, rank, n = parse_version(version)
+    cur_pre = rank < len(PRE_STAGES)
+    if pre is not None and pre not in PRE_STAGES:
+        raise ReleaseError(f"unknown pre-release stage {pre!r} (alpha, beta or rc)")
+    if pre is not None and part is None and cur_pre:
+        want = PRE_STAGES.index(pre)
+        if want < rank:
+            raise ReleaseError(f"{version} is past {pre}; use --pre {PRE_STAGES[rank]} or a later stage")
+        return f"{ma}.{mi}.{pa}-{pre}.{n + 1 if want == rank else 1}"
+
+    def plain(p):
+        if p == "major":
+            return f"{ma}.0.0" if cur_pre and pre is None and mi == 0 and pa == 0 else f"{ma + 1}.0.0"
+        if p == "minor":
+            return f"{ma}.{mi}.0" if cur_pre and pre is None and pa == 0 else f"{ma}.{mi + 1}.0"
+        if p == "patch":
+            return f"{ma}.{mi}.{pa}" if cur_pre and pre is None else f"{ma}.{mi}.{pa + 1}"
+        raise ReleaseError(f"unknown bump {p!r}")
+
+    base = plain(part or "minor")
+    return f"{base}-{pre}.1" if pre else base
+
+
+def pkgver(version):
+    """Arch pkgver for a version: 0.2.0-alpha.8 -> 0.2.0alpha8 (no '-' allowed; vercmp sorts it
+    before 0.2.0)."""
+    ma, mi, pa, rank, n = parse_version(version)
+    return f"{ma}.{mi}.{pa}" + (f"{PRE_STAGES[rank]}{n}" if rank < len(PRE_STAGES) else "")
+
+
+def debver(version):
+    """Debian/RPM upstream version: 0.2.0-alpha.8 -> 0.2.0~alpha.8 (~ sorts before 0.2.0)."""
+    ma, mi, pa, rank, n = parse_version(version)
+    return f"{ma}.{mi}.{pa}" + (f"~{PRE_STAGES[rank]}.{n}" if rank < len(PRE_STAGES) else "")
+
+
+def version_ctx(version):
+    """Placeholders derived from a version: {pkgver}, {debver}, {prerelease}, {gh_prerelease}."""
+    pre = is_prerelease(version)
+    return {"pkgver": pkgver(version), "debver": debver(version), "prerelease": "true" if pre else "false",
+            "gh_prerelease": "--prerelease" if pre else ""}
 
 
 def today(tz="America/New_York"):
@@ -371,7 +426,7 @@ def read_current(root, cfg):
     elif kind == "cargo-package":
         v = _table_version(text, "package")
     elif kind == "pubspec":
-        m = re.search(r"^version:\s*([0-9.]+)(\+\d+)?\s*$", text, re.M)
+        m = re.search(r"^version:\s*([0-9.]+(?:-[0-9A-Za-z.]+)?)(\+\d+)?\s*$", text, re.M)
         v = m.group(1) if m else None
     elif kind == "regex" and e.get("read"):
         m = re.search(e["read"], text, re.M)
@@ -714,9 +769,11 @@ def run_cmds(root, cmds, ctx, env, label, dry):
 
 def hook_env(env, ctx, dry):
     e = dict(env)
-    for k in ("version", "old", "tag", "old_tag", "date", "title", "build", "project"):
+    for k in ("version", "old", "tag", "old_tag", "date", "title", "build", "project", "pkgver", "debver"):
         if ctx.get(k) is not None:
             e[f"RELEASE_{k.upper()}"] = str(ctx[k])
+    if ctx.get("prerelease") is not None:
+        e["RELEASE_PRERELEASE"] = "1" if ctx["prerelease"] == "true" else "0"
     e["RELEASE_DRY_RUN"] = "1" if dry else "0"
     return e
 
@@ -732,30 +789,251 @@ def confirm(question, yes):
 
 # ---- crates.io -----------------------------------------------------------------------------
 
-def crates_index(name):
-    """Published versions of `name` from the crates.io sparse index (set of strings)."""
+CRATES_IO_SOURCE = "registry+https://github.com/rust-lang/crates.io-index"
+
+
+def crates_index_entries(name):
+    """Index lines (dicts with vers, cksum, yanked, ...) for `name` from the crates.io sparse index."""
     base = os.environ.get("WEIRDNET_RELEASE_CRATES_INDEX", "https://index.crates.io")
     n = name.lower()
     pfx = {1: "1", 2: "2", 3: f"3/{n[0]}"}.get(len(n), f"{n[:2]}/{n[2:4]}")
     if "://" not in base:  # a local index directory (tests)
         f = Path(base) / pfx / n
-        return {json.loads(l)["vers"] for l in f.read_text().splitlines() if l.strip()} if f.is_file() else set()
-    try:
-        with urllib.request.urlopen(f"{base}/{pfx}/{n}", timeout=30) as r:
-            body = r.read().decode()
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return set()
-        raise ReleaseError(f"crates.io index for {name}: {e}")
-    except OSError as e:
-        raise ReleaseError(f"crates.io index for {name}: {e}")
-    return {json.loads(l)["vers"] for l in body.splitlines() if l.strip()}
+        body = f.read_text() if f.is_file() else ""
+    else:
+        try:
+            with urllib.request.urlopen(f"{base}/{pfx}/{n}", timeout=30) as r:
+                body = r.read().decode()
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return []
+            raise ReleaseError(f"crates.io index for {name}: {e}")
+        except OSError as e:
+            raise ReleaseError(f"crates.io index for {name}: {e}")
+    return [json.loads(l) for l in body.splitlines() if l.strip()]
 
 
-def crate_plan(root, cfg, tag, prev_tag):
+def crates_index(name):
+    """Published versions of `name` from the crates.io sparse index (set of strings)."""
+    return {e["vers"] for e in crates_index_entries(name)}
+
+
+# ---- [[requires]]: crates released in lockstep -----------------------------------------------
+
+DEP_TABLE = re.compile(r"^(?:workspace\.|target\.[^\]]*\.)?(?:dev-|build-)?dependencies$")
+
+
+def _sections(text):
+    """[(header, body_start, body_end)] for every [table] in a TOML file ([[arrays]] included)."""
+    heads = [(m.group(1).strip(), m.start(), m.end()) for m in re.finditer(r"^\[\[?([^\]\n]+)\]\]?[ \t]*$", text, re.M)]
+    return [(h, e + 1, heads[i + 1][1] if i + 1 < len(heads) else len(text)) for i, (h, _, e) in enumerate(heads)]
+
+
+def dependency_specs(text, name):
+    """[(span_start, span_end, spec_text)] for each declaration of dependency `name` in a manifest:
+    `name = "..."`, `name = { ... }` in a dependencies table, or a `[...dependencies.name]` table."""
+    res = []
+    key = r"(?:" + re.escape(name) + r"|\"" + re.escape(name) + r"\")"
+    for h, a, b in _sections(text):
+        body = text[a:b]
+        if DEP_TABLE.match(h):
+            for m in re.finditer(r"^" + key + r"[ \t]*=[ \t]*(\"[^\"\n]*\"|\{[^}\n]*\})", body, re.M):
+                res.append((a + m.start(1), a + m.end(1), m.group(1)))
+        elif re.match(r"^(?:workspace\.|target\.[^\]]*\.)?(?:dev-|build-)?dependencies\." + key + r"$", h):
+            res.append((a, b, body))
+    return res
+
+
+def check_required_manifest(text, name, rel):
+    """The manifest must declare `name` from crates.io: no path/git/registry source and no
+    [patch]/[replace] override, so the lock can only resolve the published crate."""
+    specs = dependency_specs(text, name)
+    if not specs:
+        raise ReleaseError(f"{rel}: no dependency on {name}")
+    for _, _, spec in specs:
+        if re.search(r"(?:^|[{,\s])(path|git|registry|registry-index)\s*=", spec):
+            raise ReleaseError(f"{rel}: {name} must come from crates.io for a release (found {spec.strip()!r})")
+    check_no_override(text, name, rel)
+
+
+def check_no_override(text, name, rel):
+    key = r"(?:" + re.escape(name) + r"|\"" + re.escape(name) + r"\")"
+    for h, a, b in _sections(text):
+        if h.startswith("patch.") and (re.search(r"^" + key + r"\s*=", text[a:b], re.M) or re.search(r"\." + key + r"$", h)):
+            raise ReleaseError(f"{rel}: [{h}] overrides {name}; remove it before releasing")
+        if h == "replace" and re.search(r"^\"" + re.escape(name) + r":", text[a:b], re.M):
+            raise ReleaseError(f"{rel}: [replace] overrides {name}; remove it before releasing")
+
+
+def pin_required(text, name, version, rel, exact=True):
+    """Set every declaration of `name` in `text` to `=version` (or `version` when not exact)."""
+    want = ("=" if exact else "") + version
+    out_, last = [], 0
+    specs = sorted(dependency_specs(text, name))
+    for a, b, spec in specs:
+        if spec.startswith('"'):
+            new = f'"{want}"'
+        else:
+            new, n = re.subn(r'((?:^|[{,\s])version\s*=\s*)"[^"]*"', lambda m: m.group(1) + f'"{want}"', spec, count=1, flags=re.M)
+            if not n:
+                raise ReleaseError(f"{rel}: {name} has no version key to pin")
+        out_ += [text[last:a], new]
+        last = b
+    return "".join(out_) + text[last:]
+
+
+def lock_packages(text):
+    """[{name, version, source, checksum}] from a Cargo.lock."""
+    res = []
+    for block in re.split(r"^\[\[package\]\][ \t]*$", text, flags=re.M)[1:]:
+        d = dict(re.findall(r'^(name|version|source|checksum)\s*=\s*"([^"]*)"', block, re.M))
+        res.append(d)
+    return res
+
+
+def required_crates(root, cfg, ctx, online=True):
+    """Check every [[requires]] entry before any edit: the manifest takes the crate from crates.io
+    and (online) crates.io has the version, not yanked. Returns [(entry, version, cksum)]."""
+    res = []
+    for r in cfg.get("requires") or []:
+        name = r.get("crate")
+        if not name:
+            raise ReleaseError("[[requires]] entry without crate")
+        ver = fill(r.get("version", "{version}"), ctx)
+        parse_version(ver)
+        for rel in [r["manifest"]] if r.get("manifest") else []:
+            p = Path(root) / rel
+            if not p.is_file():
+                raise ReleaseError(f"[[requires]] {name}: no {rel}")
+            check_required_manifest(p.read_text(encoding="utf-8"), name, rel)
+        for rel in ("Cargo.toml", ".cargo/config.toml", ".cargo/config"):
+            p = Path(root) / rel
+            if rel != r.get("manifest") and p.is_file():
+                check_no_override(p.read_text(encoding="utf-8"), name, rel)
+        if r.get("lock") and not (Path(root) / r["lock"]).is_file():
+            raise ReleaseError(f"[[requires]] {name}: no {r['lock']}")
+        cksum = None
+        if online:
+            hit = [e for e in crates_index_entries(name) if e.get("vers") == ver]
+            if not hit:
+                raise ReleaseError(f"{name} {ver} is not on crates.io; release and publish it first (lockstep)")
+            if hit[0].get("yanked"):
+                raise ReleaseError(f"{name} {ver} is yanked on crates.io")
+            cksum = hit[0].get("cksum")
+        res.append((r, ver, cksum))
+    return res
+
+
+def verify_required_lock(root, r, ver, cksum):
+    """Cargo.lock must resolve `crate` to exactly `ver` from crates.io with the index checksum."""
+    rel, name = r["lock"], r["crate"]
+    got = [p for p in lock_packages((Path(root) / rel).read_text(encoding="utf-8")) if p.get("name") == name]
+    if len(got) != 1:
+        raise ReleaseError(f"{rel}: expected one {name} entry, found {len(got)}")
+    p = got[0]
+    if p.get("version") != ver:
+        raise ReleaseError(f"{rel}: {name} is {p.get('version')}, expected {ver}")
+    if p.get("source") != CRATES_IO_SOURCE:
+        raise ReleaseError(f"{rel}: {name} source is {p.get('source')!r}, expected crates.io")
+    if cksum and p.get("checksum") != cksum:
+        raise ReleaseError(f"{rel}: {name} {ver} checksum {p.get('checksum')} does not match crates.io {cksum}")
+
+
+def _spec_version(spec):
+    """The version requirement in a dependency spec (`"1.2"`, `{ version = "1.2", ... }` or a table body)."""
+    s = spec.strip()
+    if s.startswith('"'):
+        return s.strip('"')
+    m = re.search(r'(?:^|[{,\s])version\s*=\s*"([^"]*)"', s, re.M)
+    return m.group(1) if m else None
+
+
+def _release_key(v):
+    """(MAJOR, MINOR, PATCH) of a partial or full version (`1`, `1.2`, `1.2.3`, pre-release dropped)."""
+    nums = [int(x) for x in re.match(r"^\d+(?:\.\d+){0,2}", v.strip()).group(0).split(".")]
+    return tuple(nums + [0] * (3 - len(nums))), len(nums)
+
+
+def req_admits(req, ver):
+    """Whether a Cargo version requirement (`1.2.3`, `^1.2`, `~1.2`, `=1.2.3`, `>=1, <2`, `1.*`)
+    admits `ver`. Pre-release requirements must name `ver` exactly."""
+    want = parse_version(ver)[:3]
+    vpre = is_prerelease(ver)
+    for part in [p.strip() for p in req.split(",") if p.strip()]:
+        m = re.match(r"^(=|\^|~|>=|<=|>|<)?\s*(.+)$", part)
+        op, v = m.group(1) or "^", m.group(2).strip()
+        if v == "*":
+            continue
+        if v.endswith(".*"):
+            op, v = "~" if v.count(".") == 2 else "^", v[:-2]
+        if "-" in v or vpre:
+            # Cargo matches pre-releases only against requirements on the same MAJOR.MINOR.PATCH.
+            if op not in ("=", "^", "~", ">=", "<=") or v.split("+")[0] != ver:
+                return False
+            continue
+        key, n = _release_key(v)
+        if op == "=":
+            ok = want[:n] == key[:n]
+        elif op == ">=":
+            ok = want >= key
+        elif op == ">":
+            ok = want > key if n == 3 else want[:n] > key[:n]
+        elif op == "<":
+            ok = want < key
+        elif op == "<=":
+            ok = want <= key if n == 3 else want[:n] <= key[:n]
+        elif op == "~":
+            ok = want >= key and want[:min(n, 2)] == key[:min(n, 2)]
+        else:  # caret
+            lead = next((i for i, x in enumerate(key[:n]) if x), n - 1)
+            ok = want >= key and want[:lead + 1] == key[:lead + 1]
+        if not ok:
+            return False
+    return True
+
+
+def check_requires_offline(root, reqs):
+    """The version comparison a cut makes, without crates.io (validate and --dry-run).
+    pin = "none" (the manifest is not rewritten): every requirement in the manifest must admit the
+    [[requires]] version and Cargo.lock must already have it, from crates.io; otherwise the cut's
+    `cargo update --precise` fails or quietly moves the dependency. Pinned entries: the cut moves
+    the lock to the version, so only a downgrade is refused. Returns notes for the dry run."""
+    notes = []
+    for r, ver, _ in reqs:
+        name, pin = r["crate"], r.get("pin", "exact")
+        if r.get("manifest") and pin == "none":
+            rel = r["manifest"]
+            for _, _, spec in dependency_specs((Path(root) / rel).read_text(encoding="utf-8"), name):
+                req = _spec_version(spec)
+                if req is not None and not req_admits(req, ver):
+                    raise ReleaseError(f"{rel}: {name} asks for {req!r}, which does not admit [[requires]] {ver}; "
+                                       "update release.toml or the manifest")
+        if not r.get("lock"):
+            continue
+        rel = r["lock"]
+        got = [p for p in lock_packages((Path(root) / rel).read_text(encoding="utf-8")) if p.get("name") == name]
+        if pin == "none":
+            try:
+                verify_required_lock(root, r, ver, None)
+            except ReleaseError as e:
+                raise ReleaseError(f"{e} ([[requires]] with pin = \"none\": the lock must already match; "
+                                   f"run `cargo update -p {name} --precise {ver}` or update release.toml)") from None
+            notes.append(f"{name}: {rel} has {ver} from crates.io")
+            continue
+        if len(got) != 1:
+            raise ReleaseError(f"{rel}: expected one {name} entry, found {len(got)}")
+        have = got[0].get("version", "")
+        if parse_version(have) > parse_version(ver):
+            raise ReleaseError(f"{rel}: {name} is {have}; [[requires]] {ver} would downgrade it")
+        notes.append(f"{name}: {rel} has {have}" + ("" if have == ver else f"; the cut moves it to {ver}"))
+    return notes
+
+
+def crate_plan(root, cfg, tag, prev_tag, edits=None):
     """[(path, name, version, action, reason)] for [crates] publish, in the configured order.
     publish = false crates are skipped; a version already on crates.io is skipped (with a warning
-    when the crate changed since the previous tag, because it then needs a version bump)."""
+    when the crate changed since the previous tag, because it then needs a version bump).
+    `edits` (dry run): planned file contents, read instead of the tree's."""
     ws = (Path(root) / "Cargo.toml").read_text(encoding="utf-8") if (Path(root) / "Cargo.toml").is_file() else ""
     ws_ver = _table_version(ws, "workspace.package")
     res = []
@@ -764,6 +1042,9 @@ def crate_plan(root, cfg, tag, prev_tag):
         if not mf.is_file():
             raise ReleaseError(f"[crates] {rel}: no Cargo.toml")
         t = mf.read_text(encoding="utf-8")
+        if edits:
+            t = edits.get(str(Path(rel) / "Cargo.toml"), (t, t))[1]
+            ws_ver = _table_version(edits.get("Cargo.toml", (ws, ws))[1], "workspace.package") if ws else ws_ver
         name, ver = package_name(t), _table_version(t, "package")
         ver = ws_ver if ver == "workspace" else ver
         if not publish_flag(t):
@@ -775,7 +1056,7 @@ def crate_plan(root, cfg, tag, prev_tag):
             changed = True
         have = crates_index(name)
         if ver in have:
-            res.append((rel, name, ver, "skip", "already on crates.io" + (" (changed since " + prev_tag + ": bump its version)" if changed else "")))
+            res.append((rel, name, ver, "skip", "already on crates.io" + (f" (changed since {prev_tag}: bump its version)" if changed and prev_tag else "")))
         else:
             # A version crates.io doesn't have is always affected (its own or the workspace bump).
             res.append((rel, name, ver, "publish", f"{ver} not on crates.io yet"))
@@ -822,14 +1103,22 @@ def cut(a, root):
     D = "[dry-run] " if dry else ""
     old = read_current(root, cfg)
     pfx = cfg.get("tag_prefix", "v")
-    if a.version:
+    if a.version and a.pre:
+        raise ReleaseError("--pre and --version don't mix (write the pre-release into --version)")
+    if a.first:
+        if a.version or a.part or a.pre:
+            raise ReleaseError("--first releases the current version; it doesn't mix with --version, --major/--minor/--patch or --pre")
+        if tags(root, pfx):
+            raise ReleaseError(f"--first is only for a project with no {pfx}* tags yet")
+        new, part = old, "first"
+    elif a.version:
         new = a.version
         parse_version(new)
         part = "explicit"
     else:
-        part = a.part or "minor"
-        new = bump(old, part)
-    if parse_version(new) <= parse_version(old):
+        part = a.part or ("pre" if a.pre else "minor")
+        new = bump(old, a.part, a.pre) if a.pre else bump(old, part)
+    if not a.first and parse_version(new) <= parse_version(old):
         raise ReleaseError(f"version must increase ({old} -> {new})")
     tag = f"{pfx}{new}"
     date = a.date or today(cfg["timezone"])
@@ -843,14 +1132,18 @@ def cut(a, root):
     title = re.sub(r"^(" + "|".join(ORDER) + r"):\s+", "", title).rstrip(".").strip()
     prev = tags(root, pfx)
     ctx = {"version": new, "old": old, "tag": tag, "old_tag": f"{pfx}{old}", "date": date, "title": title,
-           "title_cell": title.replace("|", "/"), "project": cfg["project"], "tag_prefix": pfx, "build": ""}
+           "title_cell": title.replace("|", "/"), "project": cfg["project"], "tag_prefix": pfx, "build": "",
+           **version_ctx(new)}
     head = preflight(root, cfg, tag, new, a.expect_head, fetch=not a.no_fetch)
     henv = hook_env(env, ctx, dry)
     hooks = cfg.get("hooks") or {}
     if not a.skip_hooks:
         # Read-only checks: run in --dry-run too.
         run_cmds(root, hooks.get("pre"), ctx, henv, "pre hook", False)
+    reqs = required_crates(root, cfg, ctx)
+    req_notes = check_requires_offline(root, reqs)
     plan = plan_files(root, cfg, ctx)
+    plan_requires(plan, reqs)
     henv = hook_env(env, ctx, dry)
     cl = cfg.get("changelog") or {}
     section = a.section or ("Fixed" if part == "patch" else cl.get("default_section", "Added"))
@@ -867,6 +1160,13 @@ def cut(a, root):
     push = ["git", "push", "--atomic", remote, f"HEAD:refs/heads/{branch}", f"refs/tags/{tag}"]
 
     out(f"{D}{cfg['project']} {old} -> {new} ({part}) on {branch} at {head[:12]}, {date}")
+    for r, ver, cksum in reqs:
+        out(f"{D}requires {r['crate']} {ver}: on crates.io" + (f" (checksum {cksum[:12]})" if cksum else ""))
+        for n in req_notes:
+            if n.startswith(r["crate"] + ":"):
+                out(f"{D}lock now: {n.split(': ', 1)[1]}")
+        if r.get("lock"):
+            out(f"{D}lock: {' '.join(lock_update_cmd(r, ver))}; then check {r['lock']}")
     for rel, (o, n) in plan.edits.items():
         what = "delete" if n is None else "create" if o is None else "write"
         note = "" if o is None or tracked(root, rel) else " (not tracked; written, not committed)"
@@ -890,7 +1190,7 @@ def cut(a, root):
         out("[dry-run] commit message:\n" + commit_msg)
         if not a.skip_crates and not a.no_push and cfg.get("crates"):
             try:
-                publish_crates_preview(root, cfg, prev[-1][1] if prev else None)
+                publish_crates_preview(root, cfg, prev[-1][1] if prev else None, plan.edits)
             except ReleaseError as e:
                 out(f"[dry-run] crates: {e}")
         for n in cfg.get("next", []):
@@ -901,6 +1201,7 @@ def cut(a, root):
         raise ReleaseError("not confirmed; nothing changed")
 
     stage = [rel for rel, (o, n) in plan.edits.items() if (o is None and n is not None) or tracked(root, rel)]
+    stage += [r["lock"] for r, _, _ in reqs if r.get("lock") and r["lock"] not in stage and tracked(root, r["lock"])]
     try:
         for rel, (o, n) in plan.edits.items():
             p = root / rel
@@ -914,6 +1215,14 @@ def cut(a, root):
                 p.parent.mkdir(parents=True, exist_ok=True)
                 with open(p, "w", encoding="utf-8", newline="") as f:
                     f.write(n)
+        for r, ver, cksum in reqs:
+            if r.get("lock"):
+                cmd = lock_update_cmd(r, ver)
+                out(f"lock: {' '.join(cmd)}")
+                if subprocess.run(cmd, cwd=root, env=env).returncode != 0:
+                    raise ReleaseError(f"failed: {' '.join(cmd)}")
+                verify_required_lock(root, r, ver, cksum)
+                out(f"lock: {r['crate']} {ver} from crates.io, checksum matches")
         if not a.skip_hooks:
             run_cmds(root, hooks.get("post_bump"), ctx, henv, "post_bump hook", False)
         if not a.skip_checks:
@@ -967,9 +1276,25 @@ def cut(a, root):
     return 0
 
 
-def publish_crates_preview(root, cfg, prev_tag):
-    """Dry-run view of crates.io: changes are measured from the previous tag to HEAD."""
-    for rel, name, ver, act, why in crate_plan(root, cfg, "HEAD", prev_tag):
+def plan_requires(plan, reqs):
+    for r, ver, _ in reqs:
+        if r.get("manifest") and r.get("pin", "exact") != "none":
+            rel = r["manifest"]
+            plan.put(rel, pin_required(plan.read(rel), r["crate"], ver, rel, r.get("pin", "exact") == "exact"))
+
+
+def lock_update_cmd(r, ver):
+    cargo = os.environ.get("WEIRDNET_RELEASE_CARGO", "cargo")
+    cmd = [cargo, "update", "-p", r["crate"], "--precise", ver]
+    if r.get("manifest"):
+        cmd += ["--manifest-path", r["manifest"]]
+    return cmd
+
+
+def publish_crates_preview(root, cfg, prev_tag, edits=None):
+    """Dry-run view of crates.io: changes are measured from the previous tag to HEAD, at the
+    versions the bump would write."""
+    for rel, name, ver, act, why in crate_plan(root, cfg, "HEAD", prev_tag, edits):
         out(f"[dry-run] crate {name} {ver}: {act} ({why})")
 
 
@@ -1106,8 +1431,8 @@ def taur_check(version, pkgdir, pkg=None):
     errs = []
     if pkg.get("name") and v.get("pkgname") != pkg["name"]:
         errs.append(f"PKGBUILD pkgname is {v.get('pkgname')!r}, not {pkg['name']!r}")
-    if v.get("pkgver") != version:
-        errs.append(f"PKGBUILD pkgver is {v.get('pkgver')!r}, not {version!r}")
+    if v.get("pkgver") != pkgver(version):
+        errs.append(f"PKGBUILD pkgver is {v.get('pkgver')!r}, not {pkgver(version)!r}")
     if not re.fullmatch(r"\d+", str(v.get("pkgrel", ""))):
         errs.append(f"PKGBUILD pkgrel {v.get('pkgrel')!r} is not a number")
     sums = [k for k in v if re.fullmatch(r"sha256sums(_\w+)?", k)]
@@ -1116,7 +1441,7 @@ def taur_check(version, pkgdir, pkg=None):
     for k in sums:
         if not v[k] or not all(HEX64.match(s) for s in v[k]):
             errs.append(f"{k} {v[k]!r} is not all real sha256 (SKIP and placeholders can't be published)")
-    want = fill(pkg.get("source_contains", "v{version}"), {"version": version})
+    want = fill(pkg.get("source_contains", "v{version}"), {"version": version, **version_ctx(version)})
     for k in [k for k in v if re.fullmatch(r"source(_\w+)?", k)]:
         for s in v[k]:
             if "://" in s and want not in s:
@@ -1151,7 +1476,7 @@ def taur_pack(pkgdir, out_dir, version, srcinfo_text=None):
     for n in extra:
         if n not in ("PKGBUILD", ".SRCINFO"):
             files.append((n, (pkgdir / n).read_bytes()))
-    res = Path(out_dir) / f"{base}-{version}-taur.tar.gz"
+    res = Path(out_dir) / f"{base}-{v.get('pkgver') or version}-taur.tar.gz"
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w", format=tarfile.PAX_FORMAT) as t:
         d = tarfile.TarInfo(base)
@@ -1231,7 +1556,7 @@ def taur(a, root):
             raise ReleaseError(f"no [[taur.packages]] named {a.package}")
     org = tc.get("org", "WeirdBrains")
     taurctl = a.taurctl or os.environ.get("TAURCTL", "taurctl")
-    ctx = {"version": version, "tag": f"{cfg.get('tag_prefix', 'v')}{version}", "project": cfg["project"]}
+    ctx = {"version": version, "tag": f"{cfg.get('tag_prefix', 'v')}{version}", "project": cfg["project"], **version_ctx(version)}
     for pkg in pkgs:
         work = Path(tempfile.mkdtemp(prefix=f"taur-{pkg.get('name', 'pkg')}-"))
         try:
@@ -1270,7 +1595,7 @@ def taur(a, root):
                 raise ReleaseError(f"taurctl is not signed in ({(who.stderr or who.stdout).strip()[:200]}); run: taurctl login NAME")
             out(f"taurctl: {who.stdout.strip()}")
             v = parse_pkgbuild((pkgdir / "PKGBUILD").read_text())
-            name, want = v["pkgname"], f"{version}-{v['pkgrel']}"
+            name, want = v["pkgname"], f"{pkgver(version)}-{v['pkgrel']}"
             cur = taur_version(taurctl, name)
             if cur == want:
                 out(f"TAUR already has {name} {want}; nothing to upload")
@@ -1304,14 +1629,20 @@ def taur_version(taurctl, name):
 
 # ---- platforms and release assets ----------------------------------------------------------
 
-OSES = ["linux", "macos", "windows", "android", "ios"]
+OSES = ["linux", "macos", "windows", "android", "ios", "freebsd", "openbsd"]
 ARCHES = ["x86_64", "aarch64", "universal"]
+# macOS is Apple Silicon only (since 0.4.2): Intel Macs (x86_64-apple-darwin) and universal
+# builds, which carry an x86_64 slice, are no longer supported.
+MAC_ARCHES = ["aarch64"]
+MAC_INTEL = re.compile(r"x86_64|x86-64|amd64|\bx64\b|\bintel\b|universal", re.I)
 FORMATS = {
     "linux": ["tar.gz", "zip", "pkg.tar.zst", "deb", "rpm", "nix", "appimage", "flatpak"],
     "macos": ["tar.gz", "zip", "dmg", "app", "pkg", "brew-formula", "brew-cask"],
     "windows": ["zip", "exe", "exe-wix", "msi", "winget"],
     "android": ["apk", "aab"],
     "ios": ["ipa"],
+    "freebsd": ["tar.gz", "pkg"],
+    "openbsd": ["tar.gz", "tgz"],
 }
 
 # Where a release reaches people. github = assets on the GitHub release.
@@ -1321,6 +1652,8 @@ CHANNELS = {
     "windows": ["github", "winget", "microsoft-store"],
     "android": ["github", "google-play", "fdroid", "apk-sideload"],
     "ios": ["app-store", "testflight", "eu-marketplace", "altstore", "adhoc-ipa"],
+    "freebsd": ["github"],
+    "openbsd": ["github"],
 }
 
 
@@ -1338,8 +1671,15 @@ def platform_report(cfg):
         if p.get("opt_out"):
             lines.append(f"  {os_}: opted out ({p['opt_out']})")
             continue
-        arch = p.get("arch", ["x86_64", "aarch64"])
+        arch = p.get("arch", MAC_ARCHES if os_ == "macos" else ["x86_64", "aarch64"])
         bad = [a for a in arch if a not in ARCHES]
+        if os_ == "macos":
+            intel = [a for a in arch if a in ARCHES and a not in MAC_ARCHES]
+            if intel:
+                problems.append(f"macos: arch {intel} is not supported (Apple Silicon only: use {MAC_ARCHES})")
+            intel_assets = [x for x in p.get("assets", []) if MAC_INTEL.search(x)]
+            if intel_assets:
+                problems.append(f"macos: assets {intel_assets} name an Intel or universal build (Apple Silicon only)")
         badf = [f for f in p.get("formats", []) if f not in FORMATS[os_]]
         if bad:
             problems.append(f"{os_}: unknown arch {bad} (use {ARCHES})")
@@ -1350,7 +1690,7 @@ def platform_report(cfg):
         badc = [c for c in p.get("channels", []) if c not in CHANNELS[os_]]
         if badc:
             problems.append(f"{os_}: unknown channels {badc} (use {CHANNELS[os_]})")
-        need = ("aarch64",) if os_ in ("android", "ios") else ("x86_64", "aarch64")
+        need = ("aarch64",) if os_ in ("android", "ios", "macos") else ("x86_64", "aarch64")
         missing_arch = [a for a in need if a not in arch and "universal" not in arch]
         note = f"; no {', '.join(missing_arch)}" + (f" ({p['arch_note']})" if p.get("arch_note") else "") if missing_arch else ""
         ch = p.get("channels", [])
@@ -1360,7 +1700,15 @@ def platform_report(cfg):
     for os_ in OSES:
         if plats and os_ not in seen:
             lines.append(f"  {os_}: not listed (add it, or opt out with a reason)")
+    problems += mac_bundle_problems(cfg)
     return lines, problems
+
+
+def mac_bundle_problems(cfg):
+    """[[updates.bundles]] for macOS must not be Intel (x86_64) or universal builds."""
+    return [f"[[updates.bundles]] {b.get('name')}: macos arch {b.get('arch')!r} is not supported (Apple Silicon only: use 'aarch64')"
+            for b in ((cfg.get("updates") or {}).get("bundles") or [])
+            if b.get("os") == "macos" and MAC_INTEL.search(str(b.get("arch", "")))]
 
 
 def assets(a, root):
@@ -1370,10 +1718,11 @@ def assets(a, root):
     if not plats:
         raise ReleaseError(f"{CONFIG} has no [[platforms]] with assets")
     version = a.version.lstrip("v")
-    ctx = {"version": version, "tag": f"{cfg.get('tag_prefix', 'v')}{version}", "project": cfg["project"]}
+    parse_version(version)
+    ctx = {"version": version, "tag": f"{cfg.get('tag_prefix', 'v')}{version}", "project": cfg["project"], **version_ctx(version)}
     slug = github_slug(root)
     gh = os.environ.get("WEIRDNET_RELEASE_GH", "gh")
-    r = subprocess.run([gh, "release", "view", ctx["tag"], "-R", slug, "--json", "assets,isDraft"], capture_output=True, text=True)
+    r = subprocess.run([gh, "release", "view", ctx["tag"], "-R", slug, "--json", "assets,isDraft,isPrerelease"], capture_output=True, text=True)
     if r.returncode != 0:
         raise ReleaseError(f"gh release view {ctx['tag']}: {(r.stderr or r.stdout).strip()[:300]}")
     rel = json.loads(r.stdout)
@@ -1387,12 +1736,294 @@ def assets(a, root):
             bad += not hit
     if rel.get("isDraft"):
         out(f"note: {ctx['tag']} is still a draft")
+    if "isPrerelease" in rel and bool(rel["isPrerelease"]) != is_prerelease(version):
+        out(f"WRONG {ctx['tag']} is {'' if rel['isPrerelease'] else 'not '}marked pre-release")
+        bad += 1
     if bad:
         raise ReleaseError(f"{bad} expected asset(s) missing from {ctx['tag']}")
     return 0
 
 
+def github_asset_name(name):
+    """The name GitHub gives an uploaded file: characters outside letters, digits and ._-+ become
+    '.' (a deb's 0.2.0~alpha.8 is stored as 0.2.0.alpha.8)."""
+    return re.sub(r"[^A-Za-z0-9._+-]", ".", name)
+
+
+def changelog_notes(text, version):
+    """The body of the changelog section for VERSION (keepachangelog `## [V]` or raw `## vV`)."""
+    m = re.search(r"^## \[?v?" + re.escape(version) + r"\]?(?:[ (].*)?$", text, re.M)
+    if not m:
+        return ""
+    rest = text[m.end():]
+    end = re.search(r"^## |^\[[^\]]+\]: ", rest, re.M)
+    return (rest[:end.start()] if end else rest).strip()
+
+
+def github_release(a, root):
+    """Create the GitHub release for an existing tag: the [github] files (globs, each must match),
+    an optional checksum file written with the names GitHub will give the files, notes from the
+    changelog section, marked pre-release for X.Y.Z-(alpha|beta|rc).N. Uploads to an existing
+    release instead (replacing files of the same name)."""
+    cfg = load_config(root, a.config)
+    gc = cfg.get("github") or {}
+    version = a.version.lstrip("v")
+    parse_version(version)
+    pfx = cfg.get("tag_prefix", "v")
+    ctx = {"version": version, "tag": f"{pfx}{version}", "project": cfg["project"], **version_ctx(version)}
+    files = []
+    for pat in gc.get("files") or []:
+        hit = sorted(globmod.glob(str(root / fill(pat, ctx))))
+        if not hit:
+            raise ReleaseError(f"[github] files: nothing matches {fill(pat, ctx)}")
+        files += [Path(h) for h in hit if Path(h) not in files]
+    if not files:
+        raise ReleaseError(f"{CONFIG} has no [github] files")
+    names = [github_asset_name(f.name) for f in files]
+    if len(set(names)) != len(names):
+        raise ReleaseError("two files get the same name on GitHub: " + ", ".join(names))
+    work = Path(tempfile.mkdtemp(prefix="gh-release-"))
+    try:
+        upload = list(files)
+        if gc.get("sums"):
+            sums = work / fill(gc["sums"], ctx)
+            lines = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {n}" for f, n in zip(files, names)]
+            sums.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            upload.append(sums)
+        if a.notes_file:
+            notes = Path(a.notes_file).read_text(encoding="utf-8")
+        else:
+            cl = cfg.get("changelog") or {}
+            text = (root / cl.get("path", "CHANGELOG.md")).read_text(encoding="utf-8") if cl else ""
+            notes = changelog_notes(text, version) or fill(gc.get("notes", "{project} {version}"), ctx)
+        (work / "notes.md").write_text(notes + "\n", encoding="utf-8")
+        slug = github_slug(root)
+        if not slug:
+            raise ReleaseError("origin is not a GitHub repository")
+        gh = os.environ.get("WEIRDNET_RELEASE_GH", "gh")
+        exists = subprocess.run([gh, "release", "view", ctx["tag"], "-R", slug, "--json", "tagName"], capture_output=True, text=True).returncode == 0
+        if exists:
+            cmd = [gh, "release", "upload", ctx["tag"], "-R", slug, "--clobber", *map(str, upload)]
+        else:
+            cmd = [gh, "release", "create", ctx["tag"], "-R", slug, "--verify-tag", "--title", fill(gc.get("title", "{tag}"), ctx),
+                   "--notes-file", str(work / "notes.md"), *(["--prerelease"] if is_prerelease(version) else []), *map(str, upload)]
+        shown = " ".join(shlex.quote(c) for c in [Path(cmd[0]).name, *cmd[1:]])
+        if a.dry_run:
+            out(f"[dry-run] {shown}")
+            for f, n in zip(files, names):
+                out(f"[dry-run]   {f.name}" + (f" (on GitHub: {n})" if n != f.name else ""))
+            return 0
+        out(shown)
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode != 0:
+            raise ReleaseError(f"gh release {'upload' if exists else 'create'} failed: {(r.stderr or r.stdout).strip()[:400]}")
+        out(f"{'uploaded to' if exists else 'created'} {ctx['tag']}{' (pre-release)' if is_prerelease(version) and not exists else ''}: {len(upload)} file(s)")
+        return 0
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 # ---- main ----------------------------------------------------------------------------------
+
+# ---- self-update bundles -------------------------------------------------------------------
+
+UPDATE_VARS = re.compile(r"\{(dir|key|root|pin|os|arch|version|signer)\}")
+
+
+def _update_fill(template, ctx):
+    return UPDATE_VARS.sub(lambda m: str(ctx.get(m.group(1), m.group(0))), template)
+
+
+def update_layout(rules):
+    """`[[updates.bundles]] files = ["bin/ymird=ymird", "lib/x/=x/"]`: SRC=DST pairs, paths in
+    the package below its top directory; a SRC ending in `/` maps a whole directory."""
+    out = []
+    for r in rules:
+        if "=" not in r:
+            raise ReleaseError(f"[[updates.bundles]] files: {r!r} is not SRC=DST")
+        src, dst = (x.strip().lstrip("/") for x in r.split("=", 1))
+        if src.endswith("/") != dst.endswith("/") or ".." in src.split("/") + dst.split("/"):
+            raise ReleaseError(f"[[updates.bundles]] files: {r!r} (both or neither end in /, no ..)")
+        out.append((src, dst))
+    return out
+
+
+def _safe_extract(tar, dest):
+    for m in tar.getmembers():
+        parts = Path(m.name).parts
+        if m.name.startswith("/") or ".." in parts:
+            raise ReleaseError(f"refusing unsafe path in archive: {m.name}")
+    try:
+        tar.extractall(dest, filter="data")
+    except TypeError:
+        tar.extractall(dest)
+
+
+def update_payload(archive, layout, dest):
+    """Unpack ARCHIVE (.tar.gz/.zip, one top directory) and copy LAYOUT into DEST as regular
+    files (symlinks resolved), programs 0755 and the rest 0644, as the bundle's file set."""
+    tmp = Path(tempfile.mkdtemp(prefix="update-src-"))
+    try:
+        if str(archive).endswith(".zip"):
+            import zipfile
+            with zipfile.ZipFile(archive) as z:
+                for n in z.namelist():
+                    if n.startswith("/") or ".." in Path(n).parts:
+                        raise ReleaseError(f"refusing unsafe path in archive: {n}")
+                z.extractall(tmp)
+        else:
+            with tarfile.open(archive) as t:
+                _safe_extract(t, tmp)
+        tops = [p for p in tmp.iterdir()]
+        top = tops[0] if len(tops) == 1 and tops[0].is_dir() else tmp
+        if dest.exists():
+            shutil.rmtree(dest)
+        dest.mkdir(parents=True)
+        n = 0
+        for src, dst in layout:
+            s = top / src
+            pairs = []
+            if src.endswith("/"):
+                if not s.is_dir():
+                    raise ReleaseError(f"{Path(archive).name}: no directory {src}")
+                pairs = [(f, dest / dst / f.relative_to(s)) for f in sorted(s.rglob("*")) if not f.is_dir()]
+            else:
+                if not s.exists():
+                    raise ReleaseError(f"{Path(archive).name}: no {src}")
+                pairs = [(s, dest / dst)]
+            for f, d in pairs:
+                d.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f.resolve(), d)
+                with open(d, "rb") as fh:
+                    head = fh.read(4)
+                exe = os.access(f.resolve(), os.X_OK) or head == b"\x7fELF" or head[:2] == b"#!"
+                os.chmod(d, 0o755 if exe else 0o644)
+                n += 1
+        return n
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def update_tar(bundle_dir, out_file):
+    """A reproducible .tar.gz of BUNDLE_DIR (sorted, owner 0, mtime 0)."""
+    def norm(ti):
+        ti.uid = ti.gid = 0
+        ti.uname = ti.gname = ""
+        ti.mtime = 0
+        return ti
+    paths = [bundle_dir] + sorted(bundle_dir.rglob("*"))
+    with open(out_file, "wb") as raw, gzip.GzipFile(fileobj=raw, mode="wb", mtime=0, filename="") as gz, \
+            tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as t:
+        for p in paths:
+            t.add(p, arcname=str(Path(bundle_dir.name) / p.relative_to(bundle_dir)), recursive=False, filter=norm)
+
+
+def _key_strings(path):
+    """The key file's contents (whole and trimmed), only to redact them from a signer's output."""
+    try:
+        raw = Path(path).read_bytes()[:4096].decode("utf-8", "replace")
+    except OSError:
+        return []
+    return sorted({x for x in (raw, raw.strip()) if len(x) >= 8}, key=len, reverse=True)
+
+
+def _host_target():
+    m = os.uname().machine if hasattr(os, "uname") else ""
+    arch = {"x86_64": "x86_64", "amd64": "x86_64", "aarch64": "aarch64", "arm64": "aarch64"}.get(m.lower(), m)
+    osn = {"linux": "linux", "darwin": "macos", "freebsd": "freebsd", "openbsd": "openbsd"}.get(sys.platform.rstrip("0123456789"), sys.platform)
+    return osn, arch
+
+
+def updates(a, root):
+    """Build and sign the [updates] self-update bundles for VERSION from the release archives in
+    --dist: each [[updates.bundles]] entry unpacks its `asset`, lays out `files`, runs the
+    `sign` command (the project's signer; the key file comes from the `key_env` variable and is
+    never printed: signer output is redacted) and packs NAME.tar.gz into --out, plus a SHA256 list."""
+    cfg = load_config(root, a.config)
+    uc = cfg.get("updates") or {}
+    bundles = uc.get("bundles") or []
+    if not bundles:
+        raise ReleaseError(f"{CONFIG} has no [[updates.bundles]]")
+    mac = mac_bundle_problems(cfg)
+    if mac:
+        raise ReleaseError("; ".join(mac))
+    version = a.version.lstrip("v")
+    parse_version(version)
+    if is_prerelease(version) and not uc.get("prereleases"):
+        raise ReleaseError(f"{version} is a pre-release; [updates] publishes releases only")
+    ctx = {"version": version, "tag": f"{cfg.get('tag_prefix', 'v')}{version}", "project": cfg["project"], **version_ctx(version)}
+    dist = Path(a.dist) if a.dist else root / "dist"
+    outdir = Path(a.out) if a.out else dist
+    key_env = uc.get("key_env", "WEIRDNET_UPDATE_KEY")
+    key = os.environ.get(key_env)
+    if not a.dry_run and (not key or not Path(key).is_file()):
+        raise ReleaseError(f"set {key_env} to the release key file (a path; the key is not printed)")
+    rootf = root / uc["root"] if uc.get("root") else None
+    if not rootf or not rootf.is_file():
+        raise ReleaseError("[updates] root: the signed org root file in the repo is missing")
+    sign = uc.get("sign")
+    if not sign:
+        raise ReleaseError("[updates] sign: the signing command is missing")
+    work = Path(tempfile.mkdtemp(prefix="updates-", dir=outdir if outdir.is_dir() else None))
+    plan = []
+    for b in bundles:
+        name = fill(b["name"], ctx)
+        asset = fill(b["asset"], ctx)
+        hits = sorted(globmod.glob(str(dist / asset)))
+        if len(hits) != 1:
+            raise ReleaseError(f"[[updates.bundles]] {name}: {len(hits)} files match {dist / asset}")
+        plan.append((b, name, Path(hits[0]), work / name.removesuffix(".tar.gz")))
+    signer = a.signer or uc.get("signer", "")
+    host = _host_target()
+    for b, name, archive, bdir in plan:
+        out(f"{'would build' if a.dry_run else 'build'} {name} from {archive.name} ({b['os']}/{b['arch']})")
+    if a.dry_run:
+        shutil.rmtree(work, ignore_errors=True)
+        return 0
+    try:
+        for b, name, archive, bdir in plan:
+            n = update_payload(archive, update_layout(b.get("files") or []), bdir)
+            out(f"  {n} files laid out")
+        if signer.startswith("@"):
+            # "@FILE": FILE from the bundle built for this machine (the release's own signer).
+            mine = [bdir for b, _, _, bdir in plan if (b["os"], b["arch"]) == host]
+            if not mine:
+                raise ReleaseError(f"signer {signer}: no bundle for this machine ({host[0]}/{host[1]}); pass --signer")
+            signer = str(mine[0] / signer[1:])
+        sums = []
+        for b, name, archive, bdir in plan:
+            sctx = {"dir": bdir, "key": key, "root": rootf, "pin": uc.get("pin", ""), "os": b["os"], "arch": b["arch"],
+                    "version": version, "signer": signer}
+            cmd = [_update_fill(x, sctx) for x in sign]
+            shown = " ".join(shlex.quote(x if x != key else f"${key_env}") for x in cmd)
+            out(f"sign {name}: {shown}")
+            r = subprocess.run(cmd, capture_output=True, text=True)
+            msg = (r.stdout + r.stderr).replace(key, f"${key_env}")
+            for secret in _key_strings(key):
+                msg = msg.replace(secret, "<redacted>")
+            msg = msg.strip()
+            if r.returncode != 0:
+                raise ReleaseError(f"signing {name} failed: {msg[-600:]}")
+            if msg:
+                out(f"  {msg.splitlines()[-1]}")
+            dest = outdir / name
+            update_tar(bdir, dest)
+            sums.append(f"{hashlib.sha256(dest.read_bytes()).hexdigest()}  {name}")
+            out(f"  wrote {dest}")
+        sumf = outdir / fill(uc.get("sums", "{project}-{version}-updates.sha256"), ctx)
+        sumf.write_text("\n".join(sums) + "\n", encoding="utf-8")
+        out(f"wrote {sumf}")
+        if a.upload:
+            gh = os.environ.get("WEIRDNET_RELEASE_GH", "gh")
+            files = [str(outdir / n) for _, n, _, _ in plan] + [str(sumf)]
+            r = subprocess.run([gh, "release", "upload", ctx["tag"], "-R", github_slug(root), *files], capture_output=True, text=True)
+            if r.returncode != 0:
+                raise ReleaseError(f"gh release upload: {(r.stderr or r.stdout).strip()[:300]}")
+            out(f"uploaded {len(files)} file(s) to {ctx['tag']}")
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return 0
+
 
 def find_root(repo):
     r = subprocess.run(["git", "-C", str(repo or "."), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
@@ -1412,7 +2043,11 @@ def parser():
     g.add_argument("--major", dest="part", action="store_const", const="major")
     g.add_argument("--minor", dest="part", action="store_const", const="minor", help="the default")
     g.add_argument("--patch", dest="part", action="store_const", const="patch")
-    g.add_argument("--version", help="explicit X.Y.Z (must increase)")
+    g.add_argument("--version", help="explicit X.Y.Z or X.Y.Z-(alpha|beta|rc).N (must increase)")
+    c.add_argument("--first", action="store_true", help="release the current version as the first release "
+                   "(no tags yet; the version files keep their version)")
+    c.add_argument("--pre", choices=PRE_STAGES, help="a pre-release: continue the current one (alpha.7 -> alpha.8) "
+                   "or start one (with --major/--minor/--patch, default the next minor)")
     c.add_argument("message", nargs="*", help="changelog bullets / commit body (`Fixed: ...` picks a section)")
     c.add_argument("--dry-run", action="store_true", help="print every step and diff; change nothing")
     c.add_argument("--yes", "-y", action="store_true", help="don't ask for confirmation")
@@ -1445,13 +2080,24 @@ def parser():
     ck.add_argument("dir", nargs="?")
     sa = sub.add_parser("assets", help="check the GitHub release has every [[platforms]] asset")
     sa.add_argument("version")
+    gr = sub.add_parser("github", help="create the GitHub release for an existing tag from [github] files")
+    gr.add_argument("version")
+    gr.add_argument("--notes-file", help="release notes (default: the version's changelog section)")
+    gr.add_argument("--dry-run", action="store_true")
+    up = sub.add_parser("updates", help="build and sign the [updates] self-update bundles for VERSION")
+    up.add_argument("version")
+    up.add_argument("--dist", help="where the release archives are (default: REPO/dist)")
+    up.add_argument("--out", help="where the bundles go (default: --dist)")
+    up.add_argument("--signer", help="the signing program for {signer} (default: [updates] signer)")
+    up.add_argument("--upload", action="store_true", help="upload the bundles to the GitHub release")
+    up.add_argument("--dry-run", action="store_true")
     sub.add_parser("version", help="print the script version")
     return ap
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    cmds = {"cut", "validate", "assets", "crates", "taur", "taur-srcinfo", "taur-check", "version", "-h", "--help"}
+    cmds = {"cut", "validate", "assets", "github", "updates", "crates", "taur", "taur-srcinfo", "taur-check", "version", "-h", "--help"}
     # `cut` is the default subcommand: insert it after the global options.
     i = 0
     while i < len(argv) and argv[i] in ("--repo", "--config"):
@@ -1484,16 +2130,25 @@ def main(argv=None):
             return 0
         if a.cmd == "taur":
             return taur(a, root)
+        if a.cmd == "updates":
+            return updates(a, root)
         if a.cmd == "assets":
             return assets(a, root)
+        if a.cmd == "github":
+            return github_release(a, root)
         if a.cmd == "validate":
             cfg = load_config(root, a.config)
             old = read_current(root, cfg)
-            new = bump(old, "minor")
+            # From a pre-release, plan the next one of the same stage (what such projects cut).
+            new = bump(old, None, PRE_STAGES[parse_version(old)[3]]) if is_prerelease(old) else bump(old, "minor")
             pfx = cfg.get("tag_prefix", "v")
             ctx = {"version": new, "old": old, "tag": f"{pfx}{new}", "old_tag": f"{pfx}{old}", "date": "2000-01-01",
-                   "title": "validate", "title_cell": "validate", "project": cfg["project"], "tag_prefix": pfx, "build": ""}
+                   "title": "validate", "title_cell": "validate", "project": cfg["project"], "tag_prefix": pfx, "build": "",
+                   **version_ctx(new)}
             plan = plan_files(root, cfg, ctx)
+            reqs = required_crates(root, cfg, ctx, online=False)
+            check_requires_offline(root, reqs)
+            plan_requires(plan, reqs)
             cl = cfg.get("changelog")
             if cl:
                 p = cl.get("path", "CHANGELOG.md")
@@ -1511,7 +2166,8 @@ def main(argv=None):
                 out("platforms:")
                 for l in lines:
                     out(l)
-            out(f"{cfg['project']}: release.toml ok (helpers {__version__}); next minor {old} -> {new} rewrites {len(plan.edits) + (1 if cl else 0)} files")
+            kind = "pre-release" if is_prerelease(new) else "minor"
+            out(f"{cfg['project']}: release.toml ok (helpers {__version__}); next {kind} {old} -> {new} rewrites {len(plan.edits) + (1 if cl else 0)} files")
             return 0
         if a.cmd == "crates":
             cfg = load_config(root, a.config)

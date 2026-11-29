@@ -26,7 +26,7 @@ translated in process, so no Python install is needed. See
 | System | Easiest way |
 |---|---|
 | Windows 10/11 (x64, arm64) | [`setup.exe`](#windows-setupexe), or [`winget`](#windows-winget) |
-| macOS (Apple silicon, Intel) | [`.dmg` with Muninn.app](#macos-dmg), or [Homebrew](#homebrew-macos-and-linux) |
+| macOS (Apple silicon) | [`.dmg` with Muninn.app](#macos-dmg), or [Homebrew](#homebrew-macos-and-linux) |
 | Ubuntu 24.04+, Debian 13+ | [`.deb`](#debian--ubuntu) |
 | Fedora, RHEL | [`.rpm`](#fedora--rhel) |
 | Arch Linux | [`muninn-bin`](#arch-linux) |
@@ -90,8 +90,8 @@ waits behind other windows). Give it a minute and look for the prompt (**More in
 ### macOS: dmg
 
 1. Download `muninn-2.28.0-macos.dmg` from the
-   [v2.28.0 release](https://github.com/WeirdBrains/muninn/releases/tag/v2.28.0). One
-   universal app runs on Apple silicon and Intel.
+   [v2.28.0 release](https://github.com/WeirdBrains/muninn/releases/tag/v2.28.0). The app is for
+   Apple silicon Macs; Intel Macs are not supported from 2.29.0.
 2. Open the dmg and drag **Muninn** onto **Applications**.
 3. Muninn.app is not notarized, so the first time, **right-click** (or Control-click)
    Muninn in Applications and choose **Open**, then **Open** again. (On macOS 15 and newer,
@@ -107,7 +107,7 @@ Uninstall: drag Muninn from Applications to the Bin, and remove the `mnnn` link 
 ### Homebrew (macOS and Linux)
 
 ```sh
-brew install weirdbrains/tap/muninn            # the mnnn command (macOS or Linux, arm64 or x86_64)
+brew install weirdbrains/tap/muninn            # the mnnn command (Apple silicon macOS, or Linux arm64 or x86_64)
 brew install --cask weirdbrains/tap/muninn     # or the Terminal Muninn.app plus mnnn (macOS)
 brew install --cask weirdbrains/tap/muninn-app # Flutter graphical Muninn.app (macOS)
 ```
@@ -117,7 +117,7 @@ cask (`muninn-app`) also installs `Muninn.app`, so it conflicts with the TUI cas
 can sit alongside the formula. Both casks and the formula come from the
 [WeirdBrains/homebrew-tap](https://github.com/WeirdBrains/homebrew-tap) tap and are updated
 with each release (`brew upgrade`). The Flutter cask is copied into the tap once a
-release includes `muninn-app-<ver>-universal-apple-darwin.dmg` (`scripts/fill-sums.py`
+release includes `muninn-app-<ver>-aarch64-apple-darwin.dmg` (`scripts/fill-sums.py`
 fills the checksum). Until then, a local `.dmg` can be installed from a checkout; see
 [docs/flutter-app.md](flutter-app.md). Neither app is notarized; if macOS blocks it, see
 step 3 under [macOS: dmg](#macos-dmg). Uninstall: `brew uninstall muninn` (or
@@ -136,12 +136,12 @@ app files documented in [docs/flutter-app.md](flutter-app.md).
 | File (v2.28.0) | For |
 |---|---|
 | `muninn-2.28.0-x86_64-unknown-linux-gnu.tar.gz`, `muninn-2.28.0-aarch64-unknown-linux-gnu.tar.gz` | any Linux |
-| `muninn-2.28.0-x86_64-apple-darwin.tar.gz`, `muninn-2.28.0-aarch64-apple-darwin.tar.gz` | macOS (Intel, Apple silicon) |
+| `muninn-2.28.0-aarch64-apple-darwin.tar.gz` | macOS (Apple silicon) |
 | `muninn_2.28.0-1_amd64.deb`, `muninn_2.28.0-1_arm64.deb` | Debian, Ubuntu |
 | `muninn-2.28.0-1.x86_64.rpm`, `muninn-2.28.0-1.aarch64.rpm` | Fedora, RHEL |
 | `muninn-bin-2.28.0-1-x86_64.pkg.tar.zst`, `muninn-bin-2.28.0-1-aarch64.pkg.tar.zst` | Arch Linux |
 | `muninn-2.28.0-x86_64-windows-setup.exe`, `muninn-2.28.0-aarch64-windows-setup.exe` | Windows installer (x64, arm64) |
-| `muninn-2.28.0-macos.dmg` | macOS Muninn.app (universal) |
+| `muninn-2.28.0-macos.dmg` | macOS Muninn.app (Apple silicon) |
 | `muninn-2.28.0-x86_64-pc-windows-gnullvm.zip`, `muninn-2.28.0-aarch64-pc-windows-gnullvm.zip` | Windows, portable (x64, arm64) |
 | `muninn-2.28.0-packaging.tar.gz` | the Homebrew formula and cask, Arch PKGBUILD and winget manifests, with this release's checksums filled in |
 | `SHA256SUMS` | checksums for all of the above |
@@ -166,7 +166,7 @@ delete that folder yourself to remove it.
 ## Release tarball (any Linux or macOS)
 
 ```sh
-t=x86_64-unknown-linux-gnu     # or aarch64-unknown-linux-gnu, x86_64-apple-darwin, aarch64-apple-darwin
+t=x86_64-unknown-linux-gnu     # or aarch64-unknown-linux-gnu, aarch64-apple-darwin
 tar -xzf muninn-2.28.0-$t.tar.gz
 mkdir -p ~/.local/bin ~/.local/share/man/man1
 install -m755 muninn-2.28.0-$t/mnnn ~/.local/bin/mnnn

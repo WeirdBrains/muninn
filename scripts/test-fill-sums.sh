@@ -9,9 +9,9 @@ tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/dist"
 n=0
 mk() { n=$((n+1)); printf '%064x  %s\n' "$n" "$1" >> "$tmp/dist/SHA256SUMS"; }
-for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin x86_64-apple-darwin; do mk "muninn-$ver-$t.tar.gz"; done
+for t in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin; do mk "muninn-$ver-$t.tar.gz"; done
 mk "muninn-$ver-macos.dmg"
-mk "muninn-app-$ver-universal-apple-darwin.dmg"
+mk "muninn-app-$ver-aarch64-apple-darwin.dmg"
 mk "muninn-app-$ver-x86_64-unknown-linux-gnu.tar.gz"
 mk "muninn-app-$ver-aarch64-unknown-linux-gnu.tar.gz"
 for a in x86_64 aarch64; do mk "muninn-$ver-$a-windows-setup.exe"; done
@@ -24,13 +24,13 @@ expect() { grep -qxF "$2" "$1" || fail "$1 lacks line: $2"; }
 if grep -rEn '0{64}|SKIP' "$p"; then fail "placeholder left in output"; fi
 # casks: the real stanza line, and the comment lines untouched
 expect "$p/homebrew/Casks/muninn.rb" "  sha256 \"$(sum_of muninn-$ver-macos.dmg)\""
-expect "$p/homebrew/Casks/muninn-app.rb" "  sha256 \"$(sum_of muninn-app-$ver-universal-apple-darwin.dmg)\""
+expect "$p/homebrew/Casks/muninn-app.rb" "  sha256 \"$(sum_of muninn-app-$ver-aarch64-apple-darwin.dmg)\""
 expect "$p/homebrew/Casks/muninn-app.rb" '#   # in the copy: url "file://$dmg" and sha256 "$sha" (do not commit that copy)' 2>/dev/null \
   || fail "a comment line in the muninn-app cask was rewritten"
 for c in muninn muninn-app; do expect "$p/homebrew/Casks/$c.rb" "  version \"$ver\""; done
 # formula: each url paired with its own arch's sum
 f="$p/homebrew/Formula/muninn.rb"
-for t in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
+for t in aarch64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu; do
   grep -A1 "muninn-#{version}-$t.tar.gz" "$f" | tail -1 | grep -qF "$(sum_of muninn-$ver-$t.tar.gz)" || fail "formula sum for $t"
 done
 # PKGBUILDs
