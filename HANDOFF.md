@@ -2,6 +2,22 @@
 
 Running notes for whoever picks up Muninn next. Dated entries, newest first.
 
+## 2026-11-29: v2.29.0 draft: Arch signatures and BSD tarballs added; still a draft
+
+- The draft now has `muninn-bin-2.29.0-1-{x86_64,aarch64}.pkg.tar.zst.sig` (detached gpg
+  signatures made on the signing host, checked with `gpg --verify`) and the FreeBSD and OpenBSD
+  tarballs, built from the tag by [bsd.yml](https://github.com/WeirdBrains/muninn/actions/runs/46264869310),
+  which also rewrote `SHA256SUMS` with their sums.
+- Not published: `weirdnet_release.py assets 2.29.0` still misses 15 files that need the local
+  build machines: Flutter Linux (`muninn-app-2.29.0-{x86_64,aarch64}-unknown-linux-gnu.tar.gz`,
+  `muninn-app_2.29.0-1_{amd64,arm64}.deb`, `muninn-app-2.29.0-1.{x86_64,aarch64}.rpm`,
+  `muninn-app-bin-2.29.0-1-{x86_64,aarch64}.pkg.tar.zst`, whose `.sig` files are also needed),
+  macOS (`muninn-2.29.0-macos.dmg`, `muninn-app-2.29.0-aarch64-apple-darwin.dmg`), Flutter
+  Windows (`muninn-app-2.29.0-x86_64-pc-windows-msvc.zip`, `muninn-app-2.29.0-x86_64-windows-setup.exe`,
+  `muninn-app-2.29.0-x86_64.msix`) and Android (`muninn-app-2.29.0-arm64-v8a-release.apk`,
+  `muninn-app-2.29.0-release.aab`). Add them with `SHA256SUMS` updated, run `assets 2.29.0`,
+  then publish; then Homebrew, winget, TAUR and `packaging/nix/release.json` (docs/release.md).
+
 ## 2026-11-29: FreeBSD and OpenBSD builds, Nix flake
 
 - Branch `bsd-builds`, merged into main with `--no-ff`.
