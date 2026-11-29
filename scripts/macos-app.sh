@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build Muninn.app (universal: arm64 + x86_64) and muninn-<ver>-macos.dmg on macOS.
+# Build Muninn.app (Apple Silicon, arm64) and muninn-<ver>-macos.dmg on macOS.
 #   scripts/macos-app.sh
-# Environment: DIST (default dist) holds muninn-<ver>-{aarch64,x86_64}-apple-darwin.tar.gz
-# (scripts/dist.sh) and receives the .dmg. Needs only what macOS ships: lipo, sips,
+# Environment: DIST (default dist) holds muninn-<ver>-aarch64-apple-darwin.tar.gz
+# (scripts/dist.sh) and receives the .dmg. Intel Macs are not supported. Needs only what macOS ships: sips,
 # iconutil, codesign (ad-hoc, no Developer ID) and hdiutil. The icon comes from
 # assets/icons/muninn.svg; without rsvg-convert, set ICON_PNG to a 1024 px render of it
 # (`scripts/icons.sh png 1024 muninn-1024.png` on Linux), see assets/icons/README.md.
@@ -16,7 +16,7 @@ ver=${VER:-$(scripts/version.sh)}
 dist=${DIST:-dist}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-for a in aarch64 x86_64; do
+for a in aarch64; do
   t="$dist/muninn-$ver-$a-apple-darwin.tar.gz"
   [[ -f $t ]] || { echo "missing $t (scripts/dist.sh $a-apple-darwin)" >&2; exit 1; }
   mkdir -p "$work/$a" && tar -xzf "$t" -C "$work/$a"
@@ -24,7 +24,7 @@ done
 src="$work/aarch64/muninn-$ver-aarch64-apple-darwin"
 app="$work/dmg/Muninn.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-lipo -create -output "$app/Contents/Resources/mnnn" "$src/mnnn" "$work/x86_64/muninn-$ver-x86_64-apple-darwin/mnnn"
+cp "$src/mnnn" "$app/Contents/Resources/mnnn"
 chmod 755 "$app/Contents/Resources/mnnn"
 cp -R "$src/man" "$src/README.md" "$src/CHANGELOG.md" "$src/LICENSE" "$app/Contents/Resources/"
 [[ -f $src/LICENSE-FONTS ]] && cp "$src/LICENSE-FONTS" "$app/Contents/Resources/"

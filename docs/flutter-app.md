@@ -502,10 +502,9 @@ shadow the menu entry; review those manually (packaging does not delete them).
 
 On macOS (Swift Package Manager, not CocoaPods) the same script writes:
 
-- `$DIST/muninn-app-<ver>-universal-apple-darwin.dmg` — `Muninn.app` plus an Applications
-  shortcut, LICENSE and changelog (`universal` when `flutter build macos --release`
-  produces a fat arm64+x86_64 binary; otherwise `aarch64-apple-darwin` or
-  `x86_64-apple-darwin`). `SKIP_BUILD=1` reuses `app/build/macos/Build/Products/Release/*.app`.
+- `$DIST/muninn-app-<ver>-aarch64-apple-darwin.dmg` — `Muninn.app` plus an Applications
+  shortcut, LICENSE and changelog. macOS is Apple Silicon only: `Release.xcconfig` sets
+  `ARCHS = arm64`, and the script refuses a build that still contains x86_64. `SKIP_BUILD=1` reuses `app/build/macos/Build/Products/Release/*.app`.
 
 The image is not notarized. Drag Muninn into Applications, or open the `.app` from
 the disk image. The data directory is still `MUNINN_HOME` or `~/.muninn`.
@@ -514,7 +513,7 @@ A Homebrew cask lives at `packaging/homebrew/Casks/muninn-app.rb` (token `muninn
 tap [weirdbrains/tap](https://github.com/WeirdBrains/homebrew-tap)). It installs the
 Flutter `Muninn.app` and conflicts with the TUI cask `muninn` (both use that name).
 It does not install `mnnn`; use the `muninn` formula for the CLI. `scripts/fill-sums.py`
-fills the sha256 when `muninn-app-<ver>-universal-apple-darwin.dmg` is listed in
+fills the sha256 when `muninn-app-<ver>-aarch64-apple-darwin.dmg` is listed in
 `SHA256SUMS`. Until a release publishes that asset (this script does not cut a tag), Homebrew 7+
 will not install a raw `.rb` path. Copy the cask into a local tap and point it at
 the built image:
@@ -523,7 +522,7 @@ the built image:
 brew tap-new --no-git "$USER/muninn-local"   # once
 cask="$(brew --repo "$USER/muninn-local")/Casks/muninn-app.rb"
 cp packaging/homebrew/Casks/muninn-app.rb "$cask"
-dmg=/absolute/path/to/muninn-app-<ver>-universal-apple-darwin.dmg
+dmg=/absolute/path/to/muninn-app-<ver>-aarch64-apple-darwin.dmg
 sha=$(shasum -a 256 "$dmg" | awk '{print $1}')
 # In that copy only (do not commit it): url "file://$dmg" and sha256 "$sha"
 brew install --cask --appdir="${HOME}/Applications" "$USER/muninn-local/muninn-app"
@@ -585,7 +584,7 @@ Release asset names (unsigned or test-signed where noted):
   `muninn-app_<ver>-1_{amd64,arm64}.deb`, `muninn-app-<ver>-1.{x86_64,aarch64}.rpm`,
   plus `muninn-app-bin-<ver>-1-{x86_64,aarch64}.pkg.tar.zst` from the
   `packaging/arch/muninn-app-bin` recipe (TAUR package `muninn-app-bin`).
-- macOS (a Mac, `scripts/flutter-dist.sh`): `muninn-app-<ver>-universal-apple-darwin.dmg`
+- macOS (a Mac, `scripts/flutter-dist.sh`): `muninn-app-<ver>-aarch64-apple-darwin.dmg`
   (**not notarized**).
 - Windows (Windows build host, `scripts/flutter-dist.ps1`): `muninn-app-<ver>-x86_64-pc-windows-msvc.zip`,
   **unsigned** `muninn-app-<ver>-x86_64-windows-setup.exe`, **test-certificate**

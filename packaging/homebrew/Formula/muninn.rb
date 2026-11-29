@@ -8,15 +8,11 @@ class Muninn < Formula
   license "BSD-3-Clause"
 
   base = "https://github.com/WeirdBrains/muninn/releases/download/v#{version}"
+  # macOS: Apple Silicon only.
   on_macos do
-    on_arm do
-      url "#{base}/muninn-#{version}-aarch64-apple-darwin.tar.gz"
-      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
-    end
-    on_intel do
-      url "#{base}/muninn-#{version}-x86_64-apple-darwin.tar.gz"
-      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
-    end
+    depends_on arch: :arm64
+    url "#{base}/muninn-#{version}-aarch64-apple-darwin.tar.gz"
+    sha256 "0000000000000000000000000000000000000000000000000000000000000000"
   end
   on_linux do
     on_arm do

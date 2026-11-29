@@ -1,5 +1,5 @@
-# Homebrew cask for the Flutter Muninn.app (universal), from the
-# muninn-app-<ver>-universal-apple-darwin.dmg that scripts/flutter-dist.sh writes.
+# Homebrew cask for the Flutter Muninn.app (Apple Silicon), from the
+# muninn-app-<ver>-aarch64-apple-darwin.dmg that scripts/flutter-dist.sh writes.
 # Published in the tap github.com/WeirdBrains/homebrew-tap as Casks/muninn-app.rb:
 #   brew install --cask weirdbrains/tap/muninn-app
 # scripts/fill-sums.py fills in the sha256 when that dmg is listed in SHA256SUMS.
@@ -11,7 +11,7 @@
 #   brew tap-new --no-git "$USER/muninn-local"   # once
 #   cask="$(brew --repo "$USER/muninn-local")/Casks/muninn-app.rb"
 #   cp packaging/homebrew/Casks/muninn-app.rb "$cask"
-#   dmg=/absolute/path/to/muninn-app-<ver>-universal-apple-darwin.dmg
+#   dmg=/absolute/path/to/muninn-app-<ver>-aarch64-apple-darwin.dmg
 #   sha=$(shasum -a 256 "$dmg" | awk '{print $1}')
 #   # in the copy: url "file://$dmg" and sha256 "$sha" (do not commit that copy)
 #   brew install --cask --appdir=... "$USER/muninn-local/muninn-app"
@@ -21,11 +21,12 @@ cask "muninn-app" do
   version "2.28.0"
   sha256 "0000000000000000000000000000000000000000000000000000000000000000"
 
-  url "https://github.com/WeirdBrains/muninn/releases/download/v#{version}/muninn-app-#{version}-universal-apple-darwin.dmg"
+  url "https://github.com/WeirdBrains/muninn/releases/download/v#{version}/muninn-app-#{version}-aarch64-apple-darwin.dmg"
   name "Muninn"
   desc "Graphical Muninn workbench for market data"
   homepage "https://muninn.weirdbrains.com"
 
+  depends_on arch: :arm64
   conflicts_with cask: "muninn"
 
   app "Muninn.app"

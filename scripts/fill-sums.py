@@ -90,11 +90,11 @@ for i, l in enumerate(lines):
     if m:
         lines[i + 1] = set_cask_sha(lines[i + 1], sha(m.group(1)))
         filled += 1
-if filled != 4:
-    sys.exit(f"fill-sums: expected 4 url/sha256 pairs in the formula, found {filled}")
+if filled != 3:
+    sys.exit(f"fill-sums: expected 3 url/sha256 pairs in the formula, found {filled}")
 write("homebrew/Formula/muninn.rb", "\n".join(lines) + "\n")
 
-# Homebrew cask: the universal TUI Muninn.app dmg
+# Homebrew cask: the TUI Muninn.app dmg (Apple Silicon)
 dmg = optional(f"muninn-{ver}-macos.dmg", "the Homebrew cask")
 if dmg:
     s = (root / "packaging/homebrew/Casks/muninn.rb").read_text()
@@ -102,7 +102,7 @@ if dmg:
     write("homebrew/Casks/muninn.rb", s)
 
 # Homebrew cask: the Flutter Muninn.app dmg from scripts/flutter-dist.sh
-app_dmg = optional(f"muninn-app-{ver}-universal-apple-darwin.dmg", "the Homebrew muninn-app cask")
+app_dmg = optional(f"muninn-app-{ver}-aarch64-apple-darwin.dmg", "the Homebrew muninn-app cask")
 if app_dmg:
     s = (root / "packaging/homebrew/Casks/muninn-app.rb").read_text()
     s = set_cask_sha(set_version(s, ver), app_dmg)

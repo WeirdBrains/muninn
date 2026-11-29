@@ -1,2 +1,5 @@
 #include "../../Flutter/Flutter-Release.xcconfig"
 #include "Warnings.xcconfig"
+
+// macOS is Apple Silicon only (no Intel or universal builds).
+ARCHS = arm64

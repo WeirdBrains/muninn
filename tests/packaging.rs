@@ -38,10 +38,11 @@ fn the_windows_setup_installs_per_user_and_manages_path() {
 }
 
 #[test]
-fn the_macos_app_is_universal_signed_and_versioned() {
+fn the_macos_app_is_apple_silicon_signed_and_versioned() {
     let sh = read("scripts/macos-app.sh");
+    assert!(!sh.contains("lipo") && !sh.contains("x86_64"), "macOS is Apple Silicon only");
     for want in [
-        "lipo -create",
+        "aarch64-apple-darwin",
         "scripts/icons.sh icns",
         ".VolumeIcon.icns",
         "CFBundleShortVersionString",
@@ -72,11 +73,12 @@ fn the_homebrew_tap_has_a_formula_and_a_cask() {
     assert!(cask.contains("muninn-#{version}-macos.dmg") && cask.contains("app \"Muninn.app\""));
     let app_cask = read("packaging/homebrew/Casks/muninn-app.rb");
     assert!(
-        app_cask.contains("muninn-app-#{version}-universal-apple-darwin.dmg")
+        app_cask.contains("muninn-app-#{version}-aarch64-apple-darwin.dmg")
             && app_cask.contains("app \"Muninn.app\"")
             && app_cask.contains("cask \"muninn-app\"")
     );
     let formula = read("packaging/homebrew/Formula/muninn.rb");
+    assert!(formula.contains("aarch64-apple-darwin") && !formula.contains("x86_64-apple-darwin"), "macOS is Apple Silicon only");
     let ver = env!("CARGO_PKG_VERSION");
     for rb in [&cask, &app_cask, &formula] {
         assert!(rb.contains(&format!("version \"{ver}\"")), "homebrew version should be {ver}");
@@ -181,8 +183,7 @@ fn fill_sums_skips_missing_dmg_and_setup_exes_but_not_tarballs() {
             .output()
             .unwrap()
     };
-    let tarballs = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "aarch64-apple-darwin"]
-        .map(|t| format!("muninn-{ver}-{t}.tar.gz"));
+    let tarballs = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "aarch64-apple-darwin"].map(|t| format!("muninn-{ver}-{t}.tar.gz"));
     let mut names: Vec<&str> = tarballs.iter().map(String::as_str).collect();
     // only the tarballs: the cask and winget manifests are skipped with warnings
     sums(&names);
@@ -190,7 +191,7 @@ fn fill_sums_skips_missing_dmg_and_setup_exes_but_not_tarballs() {
     let err = String::from_utf8_lossy(&o.stderr);
     assert!(o.status.success(), "{err}");
     assert!(err.contains("macos.dmg is not in SHA256SUMS; skipping the Homebrew cask"), "{err}");
-    assert!(err.contains("universal-apple-darwin.dmg is not in SHA256SUMS; skipping the Homebrew muninn-app cask"), "{err}");
+    assert!(err.contains("aarch64-apple-darwin.dmg is not in SHA256SUMS; skipping the Homebrew muninn-app cask"), "{err}");
     assert!(err.contains("windows-setup.exe is not in SHA256SUMS; skipping the winget manifests"), "{err}");
     assert!(err.contains("muninn-app-9.9.9-x86_64-unknown-linux-gnu.tar.gz is not in SHA256SUMS; skipping the muninn-app-bin PKGBUILD"), "{err}");
     let out = dist.path().join("packaging");
@@ -204,7 +205,7 @@ fn fill_sums_skips_missing_dmg_and_setup_exes_but_not_tarballs() {
         format!("muninn-{ver}-macos.dmg"),
         format!("muninn-{ver}-x86_64-windows-setup.exe"),
         format!("muninn-{ver}-aarch64-windows-setup.exe"),
-        format!("muninn-app-{ver}-universal-apple-darwin.dmg"),
+        format!("muninn-app-{ver}-aarch64-apple-darwin.dmg"),
         format!("muninn-app-{ver}-x86_64-unknown-linux-gnu.tar.gz"),
         format!("muninn-app-{ver}-aarch64-unknown-linux-gnu.tar.gz"),
     ];
@@ -266,7 +267,7 @@ fn muninn_app_bin_pkgbuild_source_urls_are_host_independent() {
     assert!(cfg.contains("name = \"muninn-app-bin\""), "release.toml should list [[taur.packages]] muninn-app-bin");
     assert!(
         cfg.contains("muninn-app-{version}-x86_64-unknown-linux-gnu.tar.gz")
-            && cfg.contains("muninn-app-{version}-universal-apple-darwin.dmg")
+            && cfg.contains("muninn-app-{version}-aarch64-apple-darwin.dmg")
             && cfg.contains("muninn-app-{version}-x86_64-pc-windows-msvc.zip")
             && cfg.contains("muninn-app-{version}-x86_64-windows-setup.exe")
             && cfg.contains("muninn-app-{version}-x86_64.msix")
