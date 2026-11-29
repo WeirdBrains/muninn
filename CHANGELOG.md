@@ -6,6 +6,15 @@ project uses [Semantic Versioning](https://semver.org/) (pre-1.0: minor = featur
 
 ## [Unreleased]
 
+## [2.29.0] - 2026-11-29
+
+### Changed
+
+- Weirdnet crates at their current releases (themes 0.2, tls 0.3, net 0.8.3, storage, keys, rules, access and more).
+- Apple Silicon only on macOS: the builds, the Homebrew formula and the casks are aarch64; no Intel or universal builds.
+- About credits the Bragi palette.
+- Public content clean-up across docs, site and code comments.
+
 ## [2.28.0] - 2026-11-19
 
 ### Changed
@@ -706,7 +715,8 @@ project uses [Semantic Versioning](https://semver.org/) (pre-1.0: minor = featur
 - Searchable help built from `docs/`, `mnnn help` and man pages.
 - JSON ingest and service ingest from HTTP, Redis, SQLite and Postgres.
 
-[Unreleased]: https://github.com/WeirdBrains/muninn/compare/v2.28.0...HEAD
+[Unreleased]: https://github.com/WeirdBrains/muninn/compare/v2.29.0...HEAD
+[2.29.0]: https://github.com/WeirdBrains/muninn/compare/v2.28.0...v2.29.0
 [2.28.0]: https://github.com/WeirdBrains/muninn/compare/v2.27.0...v2.28.0
 [2.27.0]: https://github.com/WeirdBrains/muninn/compare/v2.26.0...v2.27.0
 [2.26.0]: https://github.com/WeirdBrains/muninn/compare/v2.25.0...v2.26.0
