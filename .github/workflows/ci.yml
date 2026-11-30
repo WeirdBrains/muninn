@@ -30,7 +30,7 @@ jobs:
       - name: fill-sums.py puts every sum on its real stanza line, no placeholders left
         run: scripts/test-fill-sums.sh
       - name: release.toml is valid for the vendored shared release script
-        run: python3 scripts/weirdnet_release.py validate
+        run: scripts/weirdnet-release/run validate
 
   # The website (site/, Jaspr). Separate from the Rust build and the release: Dart is
   # installed here, in the runner, only.

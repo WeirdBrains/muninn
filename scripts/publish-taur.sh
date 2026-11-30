@@ -2,7 +2,7 @@
 # Publish a prebuilt Arch package recipe to TAUR after a GitHub release exists.
 # Usage: scripts/publish-taur.sh [--dry-run] [--out PATH] [--package muninn-bin|muninn-app-bin] [VERSION] [PACKAGING_TAR_OR_DIR]
 #
-# This is a post-release step, not part of the release cut (scripts/weirdnet_release.py, which bumps, commits
+# This is a post-release step, not part of the release cut (scripts/weirdnet-release/run, which bumps, commits
 # and tags, before checksums exist). VERSION defaults to [workspace.package] via
 # scripts/version.sh. --package selects the recipe (default: muninn-bin, the TUI/CLI).
 # muninn-app-bin is the prebuilt Flutter desktop app. The optional path is

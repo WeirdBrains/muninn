@@ -157,7 +157,7 @@ fn release_config_runs_the_man_and_packaging_checks() {
     assert!(cfg.contains("cargo test -q --locked --test packaging"));
     assert!(cfg.contains("CARGO_BUILD_JOBS"));
     assert!(cfg.contains(r#"stage = ["man"]"#), "only the regenerated man pages are staged beyond the version files");
-    assert!(read("scripts/weirdnet_release.py").contains("__version__ = \""), "the vendored shared release script is present");
+    assert!(read("scripts/weirdnet-release/Cargo.toml").contains("name = \"weirdnet-release\""), "the vendored shared release script is present");
     for s in ["scripts/dist.sh", "scripts/windows-setup.sh", "scripts/macos-app.sh"] {
         assert!(read(s).contains("scripts/version.sh"), "{s} should read the version with scripts/version.sh");
     }

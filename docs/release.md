@@ -4,7 +4,7 @@ Releases are built, checked and published locally. A GitHub Actions workflow
 (`.github/workflows/release.yml`) can build the same files, but it is not how current
 releases are made.
 
-1. `python3 scripts/weirdnet_release.py [--patch|--major|--version X.Y.Z] "Summary" "Changelog bullet" ...`
+1. `scripts/weirdnet-release/run [--patch|--major|--version X.Y.Z] "Summary" "Changelog bullet" ...`
    (the shared WeirdBrains release script, vendored from weirdnet-project-helpers and configured
    by `release.toml`; MINOR by default, `--dry-run` first) bumps the version, regenerates man
    pages, adds the `CHANGELOG.md` entry, runs the man and packaging tests and the full quality
@@ -73,9 +73,9 @@ releases are made.
    to TAUR:
 
    ```sh
-   python3 scripts/weirdnet_release.py taur X.Y.Z --dry-run   # both recipes
-   python3 scripts/weirdnet_release.py taur X.Y.Z             # then upload them
-   # or one package: python3 scripts/weirdnet_release.py taur X.Y.Z --package muninn-app-bin --dry-run
+   scripts/weirdnet-release/run taur X.Y.Z --dry-run   # both recipes
+   scripts/weirdnet-release/run taur X.Y.Z             # then upload them
+   # or one package: scripts/weirdnet-release/run taur X.Y.Z --package muninn-app-bin --dry-run
    ```
 
    Each `[[taur.packages]]` entry in `release.toml` runs
@@ -99,7 +99,7 @@ section (`scripts/release-notes.sh X.Y.Z`). Write each bullet as the feature plu
 use it (the command or key), e.g. ``Import a whole folder: `mnnn ingest path <DIR>` …``.
 The release script puts bullets under `### Added`, or `### Fixed` / `### Changed` when they
 start with `Fixed: ` / `Changed: `. The first message is the summary (tag message only).
-`python3 scripts/weirdnet_release.py assets X.Y.Z` checks the release has every platform file
+`scripts/weirdnet-release/run assets X.Y.Z` checks the release has every platform file
 listed in `release.toml` (including Flutter desktop and Android; iOS is opted out).
 
 To rewrite the notes of already-published releases from `CHANGELOG.md` (allowed for

@@ -2,6 +2,15 @@
 
 Running notes for whoever picks up Muninn next. Dated entries, newest first.
 
+## 2026-11-29: release with the Rust weirdnet-release (helpers 0.5.0)
+
+- What changed: Releases now go through the Rust `weirdnet-release` from weirdnet-project-helpers 0.5.0. The crate source is vendored in `scripts/weirdnet-release/` with `weirdnet-vendor` and run with `scripts/weirdnet-release/run`. The Python `scripts/weirdnet_release.py` is gone, and `release.toml` pins `helpers = "0.5.0"`. Docs, comments and any CI now name the new command. tests/packaging.rs now checks that scripts/weirdnet-release/Cargo.toml names the weirdnet-release crate, where it used to check the Python script's __version__. scripts/publish-taur.sh still runs embedded python3 heredocs (not ported).
+- Commits: this change (see `git log`).
+- Checks: Before and after, run offline on the branch (no hooks, no crates.io): `validate` was identical (exit 0) and `--dry-run` was identical (exit 0) against the old Python script. `weirdnet-vendor --check` passes. `cargo metadata` shows the same workspace members, and Cargo.lock is untouched. `cargo test --locked --test packaging` passes (13 tests).
+- Not tested: CI on GitHub (not pushed yet), a real release.
+- Left: nothing for the release tool.
+- Next: push when Michael approves.
+
 ## 2026-11-29: v2.29.0 draft: Arch signatures and BSD tarballs added; still a draft
 
 - The draft now has `muninn-bin-2.29.0-1-{x86_64,aarch64}.pkg.tar.zst.sig` (detached gpg

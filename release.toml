@@ -1,14 +1,14 @@
-# Muninn release config for weirdnet-project-helpers (scripts/weirdnet_release.py).
-# Usage: python3 scripts/weirdnet_release.py [--patch|--version X.Y.Z] "Summary" "Bullet" "Fixed: bullet" ...
-helpers = "0.4.2"
+# Muninn release config for weirdnet-project-helpers (scripts/weirdnet-release/run).
+# Usage: scripts/weirdnet-release/run [--patch|--version X.Y.Z] "Summary" "Bullet" "Fixed: bullet" ...
+helpers = "0.5.0"
 project = "muninn"
 require_message = true
 tag_message = "{tag}: {title}"
 next = [
   "build every asset in release.toml locally (docs/release.md); do not rely on .github/workflows/release.yml alone — it still only builds the TUI/CLI files",
-  "python3 scripts/weirdnet_release.py assets {version}   # every platform file is on the release",
+  "scripts/weirdnet-release/run assets {version}   # every platform file is on the release",
   "packaging/nix/release.json: version, the Linux x86_64/aarch64 and macOS aarch64 tarball URLs and sha256 (after the release is published); the Nix workflow checks it",
-  "python3 scripts/weirdnet_release.py taur {version} --dry-run, then without --dry-run (muninn-bin and muninn-app-bin via scripts/publish-taur.sh)",
+  "scripts/weirdnet-release/run taur {version} --dry-run, then without --dry-run (muninn-bin and muninn-app-bin via scripts/publish-taur.sh)",
 ]
 
 [env]

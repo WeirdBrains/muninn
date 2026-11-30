@@ -69,8 +69,8 @@
 
 ## Releases
 - Cut releases with the shared WeirdBrains release script, vendored as
-  `scripts/weirdnet_release.py` and configured by `release.toml`:
-  `python3 scripts/weirdnet_release.py "Summary" "Bullet" ...` (`--dry-run` first). It bumps,
+  `scripts/weirdnet-release/` (run with `scripts/weirdnet-release/run`) and configured by `release.toml`:
+  `scripts/weirdnet-release/run "Summary" "Bullet" ...` (`--dry-run` first). It bumps,
   tests, commits, tags and pushes `main` with the tag. Don't edit the vendored copy; change
   weirdnet-project-helpers and re-vendor it.
   `.github/workflows/release.yml` builds the TUI/CLI Linux and Windows packages
